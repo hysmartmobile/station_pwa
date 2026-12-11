@@ -33,7 +33,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../lib/api';
+import { listMeterReadings } from '../lib/offlineQueue';
 import Brand from '../components/Brand';
+import SmartCoach from '../components/SmartCoach';
 import { useAuth } from '../features/auth/AuthContext';
 
 const links = [
@@ -47,6 +49,7 @@ const links = [
   ['/controls', 'Tank & cash controls', Scale],
   ['/governance', 'Audit & disputes', ShieldCheck],
   ['/reports', 'Financial reports', FileSpreadsheet],
+  ['/daily-operations', 'Daily branch operations', Fuel],
   ['/payroll', 'Payroll & branch expenses', Banknote],
   ['/accountability', 'Money handovers', ArrowLeftRight],
   ['/alerts', 'Operational alerts', BellRing],
@@ -65,6 +68,7 @@ const managerRoutes = new Set([
   '/advanced-operations',
   '/sales',
   '/controls',
+  '/daily-operations',
   '/governance',
   '/payroll',
   '/accountability',
@@ -116,6 +120,7 @@ export default function AppLayout() {
 
   const [open, setOpen] = useState(false);
   const [networkOnline, setNetworkOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [offlineQueueSummary, setOfflineQueueSummary] = useState({ pending: 0, needsReview: 0, unavailable: false });
   const [theme, setTheme] = useState(readTheme);
   const [workspace, setWorkspace] = useState(null);
 
@@ -144,6 +149,43 @@ export default function AppLayout() {
       window.removeEventListener('offline', onOffline);
     };
   }, []);
+
+  // Show device-local meter-reading queue status throughout the workspace.
+  // This is visibility only: synchronization remains in Sales & Reconciliation,
+  // where the existing endpoint allow-list and server validation are enforced.
+  useEffect(() => {
+    const userId = user?.id;
+    let alive = true;
+    if (!userId) {
+      setOfflineQueueSummary({ pending: 0, needsReview: 0, unavailable: false });
+      return undefined;
+    }
+    const refreshQueueSummary = async () => {
+      try {
+        const records = await listMeterReadings(userId);
+        if (!alive) return;
+        setOfflineQueueSummary({
+          pending: records.filter((item) => !['blocked', 'failed'].includes(item.state)).length,
+          needsReview: records.filter((item) => ['blocked', 'failed'].includes(item.state)).length,
+          unavailable: false,
+        });
+      } catch {
+        if (alive) setOfflineQueueSummary((current) => ({ ...current, unavailable: true }));
+      }
+    };
+    refreshQueueSummary();
+    const timer = window.setInterval(refreshQueueSummary, 15000);
+    window.addEventListener('online', refreshQueueSummary);
+    window.addEventListener('offline', refreshQueueSummary);
+    window.addEventListener('hysmart:offline-queue-updated', refreshQueueSummary);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('online', refreshQueueSummary);
+      window.removeEventListener('offline', refreshQueueSummary);
+      window.removeEventListener('hysmart:offline-queue-updated', refreshQueueSummary);
+    };
+  }, [user?.id]);
 
   // Load the signed-in user's company and branch workspace.
   useEffect(() => {
@@ -599,7 +641,7 @@ export default function AppLayout() {
       </aside>
 
       <main className="main-area">
-        {!networkOnline && <div role="status" aria-live="polite" style={{ margin: '12px 20px 0', padding: '11px 14px', border: '1px solid #e3c98c', borderRadius: 10, background: '#fff8e7', color: '#72551a', fontSize: 12, lineHeight: 1.5 }}><strong>You are offline.</strong> The app shell may remain available, but server data and most operations require internet. Only meter readings in Sales & Reconciliation can be queued locally; they remain pending until the server accepts them.</div>}
+        {(!networkOnline || offlineQueueSummary.pending > 0 || offlineQueueSummary.needsReview > 0 || offlineQueueSummary.unavailable) && <div role="status" aria-live="polite" style={{ margin: '12px 20px 0', padding: '11px 14px', border: `1px solid ${!networkOnline || offlineQueueSummary.needsReview ? '#e3c98c' : '#b8d9c5'}`, borderRadius: 10, background: !networkOnline || offlineQueueSummary.needsReview ? '#fff8e7' : '#effaf3', color: !networkOnline || offlineQueueSummary.needsReview ? '#72551a' : '#245b39', fontSize: 12, lineHeight: 1.5 }}><strong>{!networkOnline ? 'You are offline.' : 'Connection restored.'}</strong> {offlineQueueSummary.pending > 0 ? `${offlineQueueSummary.pending} offline operation${offlineQueueSummary.pending === 1 ? '' : 's'} waiting to synchronize. ` : ''}{offlineQueueSummary.needsReview > 0 ? `${offlineQueueSummary.needsReview} saved operation${offlineQueueSummary.needsReview === 1 ? '' : 's'} need review and will not be resent automatically. ` : ''}{offlineQueueSummary.unavailable ? 'The device queue could not be checked. ' : ''}Meter readings and idempotent sales collections can be queued. Collections still need a valid server-side reading and open cashier shift when synchronized; stock checks, shift actions and reconciliation remain online-only. <button type="button" onClick={() => nav('/sales')} style={{ border: 0, background: 'transparent', color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>Open Sales &amp; Reconciliation</button></div>}
         <div className="notification-center-anchor">
           <button
             className="notification-center-trigger"
@@ -806,7 +848,9 @@ export default function AppLayout() {
           )}
         </div>
 
-        <footer className="app-footer">
+        <SmartCoach userId={user?.id} role={isOwner ? 'owner' : stationRole === 'STATION_MANAGER' ? 'manager' : stationRole === 'ATTENDANT' ? 'attendant' : 'general'} />
+
+      <footer className="app-footer">
           HySmart Station <span>•</span> Keep every shift accountable.
         </footer>
       </main>

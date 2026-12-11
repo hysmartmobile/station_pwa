@@ -1,10 +1,10 @@
 
 /**
- * HySmart Station — Durable Offline Meter Reading Queue
+ * HySmart Station — Durable Offline Operations Queue
  *
  * Database: hysmart-station-local-ops
  * Version: 2
- * Store: meter-reading-outbox
+ * Store: meter-reading-outbox (legacy name retained for compatibility)
  *
  * Compatibility:
  * - Preserves existing database and object-store names.
@@ -16,7 +16,7 @@
  * - Records are isolated by userId.
  * - Existing records are preserved during database upgrades.
  * - Immutable record identity cannot be changed by updateMeterReading().
- * - Reused idempotency keys cannot silently overwrite different readings.
+ * - Reused idempotency keys cannot silently overwrite different operations.
  */
 
 const DB_NAME = 'hysmart-station-local-ops';
@@ -102,17 +102,17 @@ function validateRecordInput({ userId, stationId, endpoint, payload }) {
     typeof payload !== 'object' ||
     Array.isArray(payload)
   ) {
-    throw createError('A valid meter reading payload is required.');
+    throw createError('A valid operational payload is required.');
   }
 
   if (!isNonEmptyString(payload.idempotencyKey)) {
     throw createError(
-      'Cannot queue a reading without an idempotency key.'
+      'Cannot queue an operation without an idempotency key.'
     );
   }
 
   if (payload.idempotencyKey.length > MAX_ID_LENGTH) {
-    throw createError('The reading idempotency key is too long.');
+    throw createError('The operation idempotency key is too long.');
   }
 
   return true;
@@ -359,7 +359,7 @@ function isSameReading(existing, incoming) {
 }
 
 /**
- * Queue a meter reading for later synchronization.
+ * Queue an eligible, idempotent operational write for later synchronization.
  *
  * Duplicate behavior:
  * - Same key + same user/station/endpoint/payload:
@@ -368,7 +368,7 @@ function isSameReading(existing, incoming) {
  * - Same key + different data:
  *   Reject instead of overwriting the existing reading.
  */
-export async function queueMeterReading({
+export async function queueOfflineOperation({
   userId,
   stationId,
   endpoint,
@@ -420,7 +420,7 @@ export async function queueMeterReading({
 
     if (!isSameReading(existing, record)) {
       throw createError(
-        'This idempotency key already belongs to a different queued reading.',
+        'This idempotency key already belongs to a different queued operation.',
         'ConstraintError'
       );
     }
@@ -429,8 +429,13 @@ export async function queueMeterReading({
   });
 }
 
+// Preserve the original public API for existing callers.
+export async function queueMeterReading(input) {
+  return queueOfflineOperation(input);
+}
+
 /**
- * List queued readings belonging to one user.
+ * List queued operations belonging to one user.
  *
  * Results are returned in chronological order.
  */
@@ -470,7 +475,7 @@ export async function listMeterReadings(userId) {
  */
 export async function updateMeterReading(id, patch = {}) {
   if (!isNonEmptyString(id)) {
-    throw createError('A valid offline reading ID is required.');
+    throw createError('A valid offline operation ID is required.');
   }
 
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {

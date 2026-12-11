@@ -5,6 +5,7 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
 } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { LockKeyhole, ShieldCheck, ShieldAlert } from 'lucide-react';
@@ -29,6 +30,7 @@ const UserGuidePage = lazy(() => import('./pages/UserGuidePage.jsx'));
 const GovernancePage = lazy(() => import('./pages/GovernancePage.jsx'));
 const BillingPage = lazy(() => import('./pages/BillingPage.jsx'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage.jsx'));
+const BranchDailyOperationsPage = lazy(() => import('./pages/BranchDailyOperationsPage.jsx'));
 const PayrollPage = lazy(() => import('./pages/PayrollPage.jsx'));
 const AccountabilityPage = lazy(() => import('./pages/AccountabilityPage.jsx'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage.jsx'));
@@ -189,6 +191,8 @@ function NotFound() {
 export default function App() {
   const { configured, session, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatorRoute = location.pathname === '/creator' || location.pathname.startsWith('/creator/');
 
   const [trialExpired, setTrialExpired] = useState(false);
 
@@ -297,6 +301,7 @@ export default function App() {
             <Route path="controls" element={<ControlsPage />} />
             <Route path="governance" element={<GovernancePage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="daily-operations" element={<BranchDailyOperationsPage />} />
             <Route path="payroll" element={<PayrollPage />} />
             <Route
               path="accountability"
@@ -334,7 +339,7 @@ export default function App() {
       </Routes>
       </Suspense>
 
-      {trialExpired && (
+      {trialExpired && !isCreatorRoute && (
         <div className="modal-backdrop trial-lock-backdrop">
           <section
             className="upgrade-modal trial-lock-modal"

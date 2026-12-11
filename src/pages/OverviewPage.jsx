@@ -1,6 +1,6 @@
 import { formatMoney } from '../lib/currency';
-import { useEffect, useMemo, useState } from 'react';
-import { Activity, Building2, ClipboardCheck, Fuel, Receipt, Users, ArrowUpRight, Clock3, ShieldCheck, RefreshCw, Wallet, AlertTriangle, Scale } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Building2, ClipboardCheck, Fuel, Receipt, Users, ArrowUpRight, Clock3, ShieldCheck, RefreshCw, Wallet, AlertTriangle, Scale, BrainCircuit, X } from 'lucide-react';
 import SectionHeader from '../components/SectionHeader';
 import StatCard from '../components/StatCard';
 import Notice from '../components/Notice';
@@ -12,6 +12,7 @@ import CompanyDailyClosing from './CompanyDailyClosing';
 
 const money = value => formatMoney(value);
 const number = value => new Intl.NumberFormat('en-NG', { maximumFractionDigits: 2 }).format(Number(value || 0));
+const localDateKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 
 export default function OverviewPage() {
   const { session } = useAuth();
@@ -21,10 +22,15 @@ export default function OverviewPage() {
   const [audit, setAudit] = useState([]);
   const [summary, setSummary] = useState(null);
   const [stationWorkspace, setStationWorkspace] = useState(null);
+  const [intelligence, setIntelligence] = useState({ alerts: [], lossBranches: [], generatedAt: null, note: '' });
+  const [intelligencePopup, setIntelligencePopup] = useState(false);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const dashboardRefreshLock = useRef(false);
 
   async function loadDashboard(token, activeCheck = () => true) {
+    if (dashboardRefreshLock.current) return;
+    dashboardRefreshLock.current = true;
     setRefreshing(true);
     setError('');
     try {
@@ -56,15 +62,76 @@ export default function OverviewPage() {
         } else if (activeCheck()) setStationWorkspace(null);
       }
     } catch (e) { if (activeCheck()) setError(e.message || 'Unable to load dashboard data.'); }
-    finally { if (activeCheck()) setRefreshing(false); }
+    finally { dashboardRefreshLock.current = false; if (activeCheck()) setRefreshing(false); }
   }
 
   useEffect(() => {
     if (!session) return undefined;
     let active = true;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        loadDashboard(session.access_token, () => active);
+      }
+    };
     loadDashboard(session.access_token, () => active);
-    return () => { active = false; };
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [session]);
+
+  useEffect(() => {
+    if (!session?.access_token || !me) return undefined;
+    const isCompanyLeader = Boolean(me.companies?.length);
+    const assignedManager = (me.stationMemberships || []).find(m => m.status === 'active' && m.role === 'STATION_MANAGER');
+    const managerStationId = assignedManager?.station_id || assignedManager?.stationId;
+    if (!isCompanyLeader && !managerStationId) return undefined;
+    let active = true;
+    const loadIntelligence = async () => {
+      const to = localDateKey();
+      const from = `${to.slice(0, 7)}-01`;
+      try {
+        const alertPath = isCompanyLeader ? '/alerts' : `/alerts?stationId=${encodeURIComponent(managerStationId)}`;
+        const [alertsResult, pnlResult] = await Promise.all([
+          apiRequest(alertPath, { token: session.access_token }),
+          isCompanyLeader ? apiRequest(`/companies/profit-loss-report?from=${from}&to=${to}`, { token: session.access_token }).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (!active) return;
+        const lossBranches = (pnlResult?.branches || []).filter(branch => branch.costCoverageComplete === true && Number(branch.netOperatingResult) < 0);
+        const alerts = (alertsResult?.alerts || []).slice(0, 12);
+        const result = { alerts, lossBranches, generatedAt: new Date().toISOString(), note: pnlResult?.warnings?.join(' ') || alertsResult?.note || '' };
+        setIntelligence(result);
+        try {
+          await apiRequest('/notifications/sync-management-alerts', { token: session.access_token, method: 'POST' });
+          window.dispatchEvent(new Event('hysmart:notifications-refresh'));
+        } catch { /* Dashboard signals remain visible even if inbox sync is unavailable. */ }
+        const urgent = alerts.some(item => item.severity === 'critical') || lossBranches.length > 0;
+        if (urgent) {
+          const signature = [...alerts.filter(item => item.severity === 'critical').map(item => item.id), ...lossBranches.map(item => `loss:${item.stationId}:${to}`)].sort().join('|');
+          let dismissed = '';
+          try { dismissed = localStorage.getItem(`hysmart-intelligence-dismissed:${me.user?.id || 'user'}`) || ''; } catch {}
+          if (signature && signature !== dismissed) setIntelligencePopup(true);
+        }
+      } catch {
+        if (active) setIntelligence(current => ({ ...current, note: 'The intelligence review could not be refreshed. Check your connection and open Operational alerts to retry.' }));
+      }
+    };
+    loadIntelligence();
+    const timer = window.setInterval(loadIntelligence, 5 * 60 * 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [session, me?.companies?.length, me?.stationMemberships?.length, me?.user?.id]);
+
+  const dismissIntelligencePopup = () => {
+    const urgent = intelligence.alerts.filter(item => item.severity === 'critical').map(item => item.id);
+    const loss = intelligence.lossBranches.map(item => `loss:${item.stationId}:${localDateKey()}`);
+    try { localStorage.setItem(`hysmart-intelligence-dismissed:${me?.user?.id || 'owner'}`, [...urgent, ...loss].sort().join('|')); } catch {}
+    setIntelligencePopup(false);
+  };
 
   const branches = summary?.branches || [];
   const totals = useMemo(() => branches.reduce((acc, b) => {
@@ -90,7 +157,7 @@ export default function OverviewPage() {
     <SectionHeader eyebrow={owner ? 'COMPANY CONTROL CENTRE' : 'DAILY CONTROL'} title={owner ? 'Company overview' : 'Operations overview'} description={owner ? 'Consolidated performance across every branch, calculated from recorded operations.' : 'A clear starting point for your assigned station operations.'} action={<button className="btn btn-outline" onClick={() => session && loadDashboard(session.access_token)} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing' : 'Refresh'}</button>} />
     {error && <Notice type="error">{error} — check the API, database migration and environment configuration.</Notice>}
     <div className="welcome-panel"><div><span className="pill pill-light">HYSMART STATION</span><h2>{owner ? 'Your whole business. One clear view.' : manager ? 'Your branch. Your team. Your shift.' : attendant ? 'Your shift starts with clear records.' : 'Good operations start with good records.'}</h2><p>{owner ? 'Review sales, collections, attendance, staffing and equipment across all branches without opening each branch separately.' : manager ? 'Manage only your assigned branch, support attendants and keep daily operations accountable.' : attendant ? 'Record your attendance and keep every shift reading and collection accurate.' : 'Manage branches, people, shifts and fuel records from one place.'}</p></div><div className="welcome-art"><Fuel size={70}/><span>MEASURE · REVIEW · IMPROVE</span></div></div>
-    {billing && <div className={`plan-banner ${billing.paidActive ? 'plan-banner-active' : 'plan-banner-locked'}`}><div className="plan-banner-icon">{billing.paidActive ? <ShieldCheck size={20}/> : <Clock3 size={20}/>}</div><div className="plan-banner-copy"><b>{billing.paidActive ? `${billing.subscription?.plan === 'multi' ? 'Multi-Branch' : 'Starter'} plan active` : billing.trialActive ? 'Your 7-day trial is running' : 'Upgrade required to create branches'}</b><p>{billing.paidActive ? `${billing.branchCount} of ${billing.branchLimit} branches in use · subscription period ends ${billing.subscription?.current_period_end ? new Date(billing.subscription.current_period_end).toLocaleDateString() : 'after the current billing period'}` : billing.trialActive ? `Trial ends ${new Date(billing.trialEndsAt).toLocaleDateString()}. A paid plan is required before a new branch can be created.` : 'Choose Starter at ₦30,000/month or Multi-Branch at ₦120,000/month for up to five branches.'}</p></div><Link className="btn btn-primary" to="/billing">{billing.paidActive ? 'Manage plan' : 'View plans'} <ArrowUpRight size={16}/></Link></div>}
+    {billing && <div className={`plan-banner ${billing.paidActive ? 'plan-banner-active' : 'plan-banner-locked'}`}><div className="plan-banner-icon">{billing.paidActive ? <ShieldCheck size={20}/> : <Clock3 size={20}/>}</div><div className="plan-banner-copy"><b>{billing.paidActive ? `${billing.subscription?.plan === 'enterprise' ? 'Enterprise' : billing.subscription?.plan === 'multi' ? 'Multi-Branch' : 'Starter'} plan active` : billing.trialActive ? 'Your 7-day trial is running' : 'Upgrade required to create branches'}</b><p>{billing.paidActive ? `${billing.branchCount} of ${billing.branchLimit} branches in use · subscription period ends ${billing.subscription?.current_period_end ? new Date(billing.subscription.current_period_end).toLocaleDateString() : 'after the current billing period'}` : billing.trialActive ? `Trial ends ${new Date(billing.trialEndsAt).toLocaleDateString()}. Branch creation, team setup and operational features are available during your trial.` : 'Choose Starter for one branch, Multi-Branch for up to five branches, or contact HySmart for a custom Enterprise plan for six or more branches.'}</p></div><Link className="btn btn-primary" to="/billing">{billing.paidActive ? 'Manage plan' : 'View plans'} <ArrowUpRight size={16}/></Link></div>}
 
     {owner ? <>
       <div className="stat-grid company-stat-grid">
@@ -106,6 +173,14 @@ export default function OverviewPage() {
         <StatCard label="Pumps / tanks" value={summary ? `${number(totals.pumps)} / ${number(totals.tanks)}` : '—'} detail="Active equipment configured" icon={Fuel}/>
       </div>
       <CompanyRiskPulse />
+      <section className="content-card intelligence-panel">
+        <div className="card-heading"><BrainCircuit/><div><h2>HySmart Operational Intelligence</h2><p>Explainable checks of recorded branch activity, reconciliation patterns and covered month-to-date operating results.</p></div><Link className="text-btn" to="/alerts">Open all alerts</Link></div>
+        {intelligence.lossBranches.length === 0 && intelligence.alerts.length === 0 ? <p className="loading-line">No current intelligence exceptions were returned. Normal daily reconciliation and physical stock checks are still required.</p> : <div className="record-list">
+          {intelligence.lossBranches.map(branch => <article className="record-row" key={`loss:${branch.stationId}`}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>Month-to-date operating loss signal · {branch.branch}</b><small>Estimated net operating result: {money(branch.netOperatingResult)}. Cost coverage is marked complete by the financial report. Review revenue, cost of goods sold, approved expenses and payroll before making a decision.</small><Link className="alert-action-link" to="/reports">Review financial report →</Link></div><span className="status-badge status-danger">Review</span></article>)}
+          {intelligence.alerts.slice(0, 8).map(alert => <article className="record-row" key={alert.id}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>{alert.title} · {alert.branch}</b><small>{alert.explanation || alert.detail}</small><small>{alert.recommendedSteps?.[0] || 'Open the relevant operational record and verify the source entries.'}</small><Link className="alert-action-link" to="/alerts">Investigate alert →</Link></div><span className={`status-badge ${alert.severity === 'critical' ? 'status-danger' : 'status-pending'}`}>{alert.severity}</span></article>)}
+        </div>}
+        <p className="report-footnote">Intelligence signals are prompts for investigation, not proof of fraud or a final accounting opinion. A branch is labelled loss-making only when the existing financial report marks its cost coverage complete. Generated: {intelligence.generatedAt ? new Date(intelligence.generatedAt).toLocaleString() : 'waiting for first review'}.</p>
+      </section>
       <CompanyDailyClosing />
       <section className="content-card company-branch-report"><div className="card-heading"><Building2/><div><h2>Branch performance</h2><p>Sales and collections are calculated from the records stored for each branch.</p></div><Link className="text-btn" to="/stations">Manage branches</Link></div>
         {!summary ? <p className="loading-line">Loading company totals…</p> : branches.length === 0 ? <p className="loading-line">No branches have been created yet. Create your first branch to start recording operations.</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Branch</th><th>Team</th><th>Attendance today</th><th>Sales today</th><th>Collections today</th><th>Latest reconciliation</th></tr></thead><tbody>{branches.map(b => <tr key={b.id}><td><b>{b.name}</b><small className="table-subline">{b.address || 'No address recorded'} · {b.status}</small></td><td>{number(b.managerCount)} mgr · {number(b.attendantCount)} attendants</td><td>{number(b.attendanceToday)} <small className="table-subline">{number(b.openShifts)} open</small></td><td>{money(b.salesToday)}</td><td>{money(b.collectionsToday)}</td><td>{b.latestReconciliation ? <><span className={`status-badge ${b.latestReconciliation.status === 'balanced' ? '' : 'status-pending'}`}>{b.latestReconciliation.status}</span><small className="table-subline">{b.latestReconciliation.date} · variance {money(b.latestReconciliation.variance)}</small></> : <span className="muted-text"><AlertTriangle size={13}/> Not reconciled</span>}</td></tr>)}</tbody><tfoot><tr><th>Company total</th><th>{number(totals.managers)} mgr · {number(totals.attendants)} attendants</th><th>{number(totals.attendanceToday)}</th><th>{money(totals.salesToday)}</th><th>{money(totals.collectionsToday)}</th><th>All branches</th></tr></tfoot></table></div>}
@@ -124,6 +199,7 @@ export default function OverviewPage() {
         <StatCard label="Assigned station" value={stationWorkspace?.station?.name || (me?.stations?.length ? `${me.stations.length} stations` : '—')} detail="Your station assignment" icon={Building2}/>
       </div>}
       {stationWorkspace && <section className="content-card"><div className="card-heading"><Activity/><div><h2>{manager ? 'Branch operations snapshot' : 'My operational snapshot'}</h2><p>{stationWorkspace.station?.name || 'Assigned station'} · Recent records returned by the station API; use the modules below for complete history.</p></div></div><div className="snapshot-inline-grid"><div><b>{(stationWorkspace.operations.station_pumps || []).filter(x => x.status === 'active').length}</b><small>Active pumps</small></div><div><b>{(stationWorkspace.operations.station_tanks || []).filter(x => x.status === 'active').length}</b><small>Active tanks</small></div><div><b>{(stationWorkspace.operations.pump_nozzles || []).filter(x => x.status === 'active').length}</b><small>Active nozzles</small></div><div><b>{(stationWorkspace.operations.tank_stock_checks || []).filter(x => Math.abs(Number(x.variance_litres || 0)) >= 0.01).length + (stationWorkspace.operations.kg_tank_stock_checks || []).filter(x => Math.abs(Number(x.variance_kg || 0)) >= 0.01).length}</b><small>Recent stock-check variances</small></div></div></section>}
+      {manager && <section className="content-card intelligence-panel"><div className="card-heading"><BrainCircuit/><div><h2>Branch intelligence & coaching</h2><p>Signals based on your assigned branch records and its own reconciliation history.</p></div><Link className="text-btn" to="/alerts">Investigate all</Link></div>{intelligence.alerts.length ? <div className="record-list">{intelligence.alerts.slice(0, 8).map(alert => <article className="record-row" key={alert.id}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>{alert.title}</b><small>{alert.explanation || alert.detail}</small>{Array.isArray(alert.recommendedSteps) && <ol className="intelligence-recommendations">{alert.recommendedSteps.slice(0, 3).map((step, index) => <li key={`${alert.id}-${index}`}>{step}</li>)}</ol>}<Link className="alert-action-link" to="/alerts">Open investigation →</Link></div><span className={`status-badge ${alert.severity === 'critical' ? 'status-danger' : 'status-pending'}`}>{alert.severity}</span></article>)}</div> : <p className="loading-line">No current branch exceptions were returned. Continue normal shift, stock and cash checks.</p>}<p className="report-footnote">Signals identify records that deserve review; they do not establish misconduct or authorize financial adjustments.</p></section>}
     </>}
 
     <div className="section-title-row"><div><h2>{attendant && !manager ? 'My shift shortcuts' : 'Operations shortcuts'}</h2><p>{attendant && !manager ? 'Start with attendance, then record meter readings and collections for your assigned station.' : 'Open a module to manage the records permitted for your role.'}</p></div></div>
@@ -137,5 +213,6 @@ export default function OverviewPage() {
       {(owner || manager) && <div className="shortcut-card shortcut-static"><Activity/><span><b>Audit trail</b><small>Review recorded actions in the permitted scope.</small></span></div>}
     </div>
     {owner && <section className="content-card company-audit-card"><div className="card-heading"><ShieldCheck/><div><h2>Recent company activity</h2><p>Recorded audit events across your branches.</p></div><Link className="text-btn" to="/governance">Open governance</Link></div>{audit.length === 0 ? <p className="loading-line">No company-wide audit events are available yet.</p> : <div className="record-list">{audit.slice(0, 8).map(event => <div className="record-row" key={event.id}><span className="record-icon"><Activity size={17}/></span><div className="record-main"><b>{event.action.replaceAll('_', ' ')}</b><small>{event.station_name} · {event.entity_type} · {new Date(event.created_at).toLocaleString()}</small></div><span className="status-badge">Recorded</span></div>)}</div>}</section>}
+    {(owner || manager) && intelligencePopup && <div className="intelligence-modal-backdrop" role="presentation"><section className="intelligence-modal" role="alertdialog" aria-modal="true" aria-labelledby="intelligence-modal-title"><div className="intelligence-modal-head"><BrainCircuit size={22}/><button className="icon-btn" type="button" onClick={dismissIntelligencePopup} aria-label="Dismiss intelligence alert"><X size={18}/></button></div><h2 id="intelligence-modal-title">HySmart detected items requiring management review</h2><p>{intelligence.lossBranches.length} covered branch loss signal(s) and {intelligence.alerts.filter(item => item.severity === 'critical').length} critical operational alert(s) need attention.</p><ul>{intelligence.lossBranches.slice(0, 3).map(item => <li key={item.stationId}><b>{item.branch}:</b> estimated operating result {money(item.netOperatingResult)} month to date.</li>)}{intelligence.alerts.filter(item => item.severity === 'critical').slice(0, 4).map(item => <li key={item.id}><b>{item.branch}:</b> {item.title}.</li>)}</ul><div className="form-actions"><Link className="btn btn-primary" to="/alerts" onClick={dismissIntelligencePopup}>Review management alerts</Link><button className="btn btn-outline" type="button" onClick={dismissIntelligencePopup}>Review later</button></div><small>These are explainable operational signals. Verify source records before taking action.</small></section></div>}
   </>;
 }

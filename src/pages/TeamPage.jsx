@@ -69,7 +69,7 @@ export default function TeamPage() {
     <div className="two-col">
       <section className="content-card">
         <div className="card-heading"><UserPlus/><div><h2>Invite a team member</h2><p>{isOwner ? 'Directors can invite branch managers or petrol attendants.' : 'Branch managers can invite petrol attendants only, for their assigned branch.'} Invitations expire after 72 hours.</p></div></div>
-        <form className="stack-form" onSubmit={invite}>
+        <form className="stack-form" data-coach-target="team-invite" onSubmit={invite}>
           <label htmlFor="team-branch">Branch</label>
           <select id="team-branch" value={stationId} onChange={event => setStationId(event.target.value)} required><option value="">Select a branch</option>{stations.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}</select>
           <label htmlFor="team-email">Invitee email address</label>

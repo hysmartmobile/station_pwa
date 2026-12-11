@@ -31,6 +31,8 @@ export async function apiRequest(path, { token, method = 'GET', body, signal } =
     error.status = response.status;
     error.code = payload?.error?.code;
     error.requestId = requestId;
+    if (typeof window !== 'undefined') {
+    }
     if (error.code === 'TRIAL_EXPIRED' && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('hysmart:trial-expired', { detail: { message: error.message } }));
     }
