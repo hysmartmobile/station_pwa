@@ -18,6 +18,7 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const AccountSecurityPage = lazy(() => import('./pages/AccountSecurityPage.jsx'));
 const InvitePage = lazy(() => import('./pages/InvitePage.jsx'));
 const OverviewPage = lazy(() => import('./pages/OverviewPage.jsx'));
+const PriceIntelligencePage = lazy(() => import('./pages/PriceIntelligencePage.jsx'));
 const StationsPage = lazy(() => import('./pages/StationsPage.jsx'));
 const TeamPage = lazy(() => import('./pages/TeamPage.jsx'));
 const AttendancePage = lazy(() => import('./pages/AttendancePage.jsx'));
@@ -39,6 +40,8 @@ const AdvancedOperationsPage = lazy(() => import('./pages/AdvancedOperationsPage
 const CompanySettingsPage = lazy(() => import('./pages/CompanySettingsPage.jsx'));
 const SupportPage = lazy(() => import('./pages/SupportPage.jsx'));
 const CreatorDashboardPage = lazy(() => import('./pages/CreatorDashboardPage.jsx'));
+const GroupEnterprisePage = lazy(() => import('./pages/GroupEnterprisePage.jsx'));
+const GroupEnterpriseAdminPage = lazy(() => import('./pages/GroupEnterpriseAdminPage.jsx'));
 import Notice from './components/Notice';
 import InstallAppButton from './components/InstallAppButton';
 
@@ -75,7 +78,7 @@ function Protected() {
  *
  * Backend authorization remains mandatory.
  */
-function CreatorProtected() {
+function CreatorProtected({ children }) {
   const { session, loading: authLoading } = useAuth();
 
   const [status, setStatus] = useState('checking');
@@ -175,7 +178,7 @@ function CreatorProtected() {
     );
   }
 
-  return <CreatorDashboardPage />;
+  return children || <CreatorDashboardPage />;
 }
 
 function NotFound() {
@@ -193,6 +196,7 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const isCreatorRoute = location.pathname === '/creator' || location.pathname.startsWith('/creator/');
+  const isGroupEnterpriseRoute = location.pathname === '/group-enterprise' || location.pathname.startsWith('/group-enterprise/');
 
   const [trialExpired, setTrialExpired] = useState(false);
 
@@ -285,10 +289,12 @@ export default function App() {
             path="/creator"
             element={<CreatorProtected />}
           />
+          <Route path="/creator/group-enterprise" element={<CreatorProtected><GroupEnterpriseAdminPage /></CreatorProtected>} />
 
           {/* Normal company operational workspace */}
           <Route path="/" element={<AppLayout />}>
             <Route index element={<OverviewPage />} />
+            <Route path="group-enterprise" element={<GroupEnterprisePage />} />
             <Route path="stations" element={<StationsPage />} />
             <Route path="team" element={<TeamPage />} />
             <Route path="attendance" element={<AttendancePage />} />
@@ -301,6 +307,7 @@ export default function App() {
             <Route path="controls" element={<ControlsPage />} />
             <Route path="governance" element={<GovernancePage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="price-intelligence" element={<PriceIntelligencePage />} />
             <Route path="daily-operations" element={<BranchDailyOperationsPage />} />
             <Route path="payroll" element={<PayrollPage />} />
             <Route
@@ -339,7 +346,7 @@ export default function App() {
       </Routes>
       </Suspense>
 
-      {trialExpired && !isCreatorRoute && (
+      {trialExpired && !isCreatorRoute && !isGroupEnterpriseRoute && (
         <div className="modal-backdrop trial-lock-backdrop">
           <section
             className="upgrade-modal trial-lock-modal"

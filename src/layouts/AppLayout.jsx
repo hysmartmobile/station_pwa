@@ -30,6 +30,8 @@ import {
   KeyRound,
   BookOpen,
   Crown,
+  TrendingUp,
+  Network,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../lib/api';
@@ -49,12 +51,14 @@ const links = [
   ['/controls', 'Tank & cash controls', Scale],
   ['/governance', 'Audit & disputes', ShieldCheck],
   ['/reports', 'Financial reports', FileSpreadsheet],
+  ['/price-intelligence', 'Price intelligence', TrendingUp],
   ['/daily-operations', 'Daily branch operations', Fuel],
   ['/payroll', 'Payroll & branch expenses', Banknote],
   ['/accountability', 'Money handovers', ArrowLeftRight],
   ['/alerts', 'Operational alerts', BellRing],
   ['/messages', 'Staff messages', MessageSquare],
   ['/company-settings', 'Company settings', Building2],
+  ['/group-enterprise', 'Group Enterprise', Network],
   ['/support', 'Support & FAQs', LifeBuoy],
   ['/account-security', 'Account security', KeyRound],
 ];
@@ -65,6 +69,7 @@ const managerRoutes = new Set([
   '/team',
   '/attendance',
   '/inventory',
+  '/price-intelligence',
   '/advanced-operations',
   '/sales',
   '/controls',
@@ -123,6 +128,7 @@ export default function AppLayout() {
   const [offlineQueueSummary, setOfflineQueueSummary] = useState({ pending: 0, needsReview: 0, unavailable: false });
   const [theme, setTheme] = useState(readTheme);
   const [workspace, setWorkspace] = useState(null);
+  const [groupMember, setGroupMember] = useState(false);
 
   const [isCreatorAdmin, setIsCreatorAdmin] = useState(false);
   const [creatorAccessChecked, setCreatorAccessChecked] = useState(false);
@@ -221,6 +227,16 @@ export default function AppLayout() {
       alive = false;
     };
   }, [session]);
+
+  // Group Enterprise is an additive workspace. It does not change company or station roles.
+  useEffect(() => {
+    if (!session?.access_token) { setGroupMember(false); return undefined; }
+    let alive = true;
+    apiRequest('/group-enterprise/me', { token: session.access_token })
+      .then((data) => { if (alive) setGroupMember((data.groups || []).some(g => g.status === 'active')); })
+      .catch(() => { if (alive) setGroupMember(false); });
+    return () => { alive = false; };
+  }, [session?.access_token]);
 
   // IMPORTANT:
   // Only check App Creator Administrator access when a user visits
@@ -436,6 +452,11 @@ export default function AppLayout() {
     : activeStationRoles.includes('ATTENDANT')
       ? 'ATTENDANT'
       : null;
+  const enterpriseRestrictions = workspace?.access?.enterpriseRestrictions || {};
+  const enterpriseFeatureLocked = Boolean(
+    (isOwner && enterpriseRestrictions.ownerRestricted) ||
+    (stationRole === 'STATION_MANAGER' && enterpriseRestrictions.managerRestricted)
+  );
 
   const visibleLinks = useMemo(() => {
     let base;
@@ -462,10 +483,16 @@ export default function AppLayout() {
       ];
     }
 
-    return isCreatorAdmin
-      ? [['/creator', 'Creator Administrator', Crown], ...base]
+    const withGroup = groupMember && !base.some(([to]) => to === '/group-enterprise')
+      ? [...base, ['/group-enterprise', 'Group Enterprise', Network]]
       : base;
-  }, [isOwner, stationRole, isCreatorAdmin]);
+    const available = enterpriseFeatureLocked
+      ? withGroup.filter(([to]) => to !== '/price-intelligence')
+      : withGroup;
+    return isCreatorAdmin
+      ? [['/creator', 'Creator Administrator', Crown], ...available]
+      : available;
+  }, [isOwner, stationRole, isCreatorAdmin, groupMember, enterpriseFeatureLocked]);
 
   async function logout() {
     await signOut();
@@ -824,7 +851,22 @@ export default function AppLayout() {
         </header>
 
         <div className="page-content">
-          {creatorRoute &&
+          {enterpriseFeatureLocked && !creatorRoute && (
+            <div className="notification-error" role="status" style={{ marginBottom: 16 }}>
+              <strong>Enterprise payment overdue — selected features restricted.</strong>{' '}
+              {enterpriseRestrictions.stage >= 2
+                ? 'Advanced intelligence and selected non-essential manager tools are restricted. Sales, meter readings, attendance, inventory, audit trails and historical records remain available.'
+                : 'Selected owner/director features, including advanced intelligence, new branch creation, staff invitations and non-essential company configuration changes, are restricted. Essential station operations remain available.'}{' '}
+              <button type="button" className="text-btn" onClick={() => nav('/billing')}>Open billing</button>
+            </div>
+          )}
+          {location.pathname === '/price-intelligence' && enterpriseFeatureLocked ? (
+            <section className="content-card" role="alert">
+              <h2>Advanced intelligence temporarily restricted</h2>
+              <p>This feature is temporarily unavailable under the current Enterprise billing status. Essential station operations and historical records remain accessible.</p>
+              <button type="button" className="btn btn-primary" onClick={() => nav('/billing')}>View billing</button>
+            </section>
+          ) : creatorRoute &&
           !creatorAccessChecked &&
           session?.access_token ? (
             <div className="page-loading" role="status">
@@ -848,7 +890,7 @@ export default function AppLayout() {
           )}
         </div>
 
-        <SmartCoach userId={user?.id} role={isOwner ? 'owner' : stationRole === 'STATION_MANAGER' ? 'manager' : stationRole === 'ATTENDANT' ? 'attendant' : 'general'} />
+        {!enterpriseFeatureLocked && <SmartCoach userId={user?.id} role={isOwner ? 'owner' : stationRole === 'STATION_MANAGER' ? 'manager' : stationRole === 'ATTENDANT' ? 'attendant' : 'general'} />}
 
       <footer className="app-footer">
           HySmart Station <span>•</span> Keep every shift accountable.

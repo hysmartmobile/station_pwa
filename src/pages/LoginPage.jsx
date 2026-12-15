@@ -72,8 +72,19 @@ export default function LoginPage() {
         // AuthContext observes the new Supabase session; AuthenticatedLanding
         // then asks the backend whether this account is a Creator Admin.
       } else {
-        const { data, error: signupError } = await supabase.auth.signUp({ email: email.trim(), password });
-        if (signupError) throw signupError;
+        const { data, error: signupError } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
+        if (signupError) {
+          if (/already registered|already exists|user exists/i.test(signupError.message || '')) {
+            throw new Error('This email address already exists. Please sign in instead of creating another account.');
+          }
+          throw signupError;
+        }
+        // Supabase may intentionally return an empty identities array for an existing
+        // email when email-enumeration protection is enabled. Detect that response
+        // without exposing account-existence through a separate public lookup API.
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          throw new Error('This email address already exists. Please sign in instead of creating another account.');
+        }
         if (data.session) nav('/');
         else setInfo('Account created. Confirm your email, then sign in.');
       }
