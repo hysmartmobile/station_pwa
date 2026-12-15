@@ -51,7 +51,7 @@ const roleContent = {
   },
   general: {
     label: 'Workspace user',
-    intro: 'Your available features depend on the company and station roles assigned to your account. Use the guide links below and ask your company administrator if access is missing.',
+    intro: 'Your available features depend on the company and station roles assigned to your account. Use the guide links below and ask your Company Owner or Company Director if access is missing.',
     first: '/', firstLabel: 'Open overview',
     principles: ['Only access information you are authorised to use.', 'Use real operational records and accurate units.', 'Do not share passwords or verification codes.', 'Report missing options or errors to your manager or support.'],
     steps: [

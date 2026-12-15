@@ -4,7 +4,7 @@
 
 Copy `.env.example` to `.env` for local development and set the public frontend configuration values. Production builds must set `VITE_API_URL` (or `VITE_API_BASE_URL`) to the deployed API origin. The frontend deliberately does not fall back to `localhost` in production. Never place Supabase service-role keys, Paystack secret keys, or other server secrets in `VITE_*` variables.
 
-## Offline operations (v2.27.1 frontend update)
+## Offline operations (v2.28.0 frontend update)
 
 - The production service worker caches the application shell and static build assets. API/authenticated responses are not cached.
 - The Sales & Reconciliation page can durably queue **litre and LPG kilogram meter readings only** when a request fails due to a network outage.
@@ -28,3 +28,20 @@ This repository is the **frontend/PWA only**. It does not contain the HySmart St
 6. Confirm the browser/device's IndexedDB persistence and storage behavior on the exact devices used at the station.
 
 A production release is not certified solely by a successful build. Complete the above tests against a staging Supabase project and the deployed HTTPS environment before live rollout.
+
+
+## v2.28.0 delivery and price controls
+
+- Fuel delivery entry now requires the actual physical tank gauge after receipt. The backend calculates expected post-delivery stock and holds the new delivery outside official stock until company owner/director approval.
+- Owners/directors review variances with explanations; rejected deliveries can be resubmitted with corrected gauge values.
+- Branch managers submit selling-price changes. Company owners/directors approve them. The Sales page displays the approved server price as read-only; the backend rejects stale or altered client price values.
+- The matching backend migration is `0061_delivery_gauge_approval_control.sql`. Upgrade the API and apply the migration before deploying this frontend; the older backend does not provide these endpoints or tables.
+
+
+## v2.29.0 intelligence feedback
+
+The operational alerts page now lets authorised management record evidence-based outcomes for ML reconciliation alerts. Apply backend migration 0062 before deploying this frontend.
+
+## v2.30.0 Cash Flow & Price Intelligence
+
+The owner dashboard now links to Cash Flow & Price Intelligence. The matching backend v2.30.0 and migration `0063_cash_flow_price_intelligence.sql` are required. The module shows estimated procurement cost, break-even price, approved inventory cover, replacement-cost exposure, competitor observations, supplier lead times, procurement commitments and a read-only price simulator. It does not automatically alter pump prices or stock. See `RELEASE-NOTES-v2.30.0.md` and the bundle upgrade guide for setup and limitations.

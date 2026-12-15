@@ -30,10 +30,14 @@ import {
   KeyRound,
   BookOpen,
   Crown,
+  TrendingUp,
+  Network,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../lib/api';
+import { listMeterReadings } from '../lib/offlineQueue';
 import Brand from '../components/Brand';
+import SmartCoach from '../components/SmartCoach';
 import { useAuth } from '../features/auth/AuthContext';
 
 const links = [
@@ -47,11 +51,14 @@ const links = [
   ['/controls', 'Tank & cash controls', Scale],
   ['/governance', 'Audit & disputes', ShieldCheck],
   ['/reports', 'Financial reports', FileSpreadsheet],
+  ['/price-intelligence', 'Price intelligence', TrendingUp],
+  ['/daily-operations', 'Daily branch operations', Fuel],
   ['/payroll', 'Payroll & branch expenses', Banknote],
   ['/accountability', 'Money handovers', ArrowLeftRight],
   ['/alerts', 'Operational alerts', BellRing],
   ['/messages', 'Staff messages', MessageSquare],
   ['/company-settings', 'Company settings', Building2],
+  ['/group-enterprise', 'Group Enterprise', Network],
   ['/support', 'Support & FAQs', LifeBuoy],
   ['/account-security', 'Account security', KeyRound],
 ];
@@ -62,9 +69,11 @@ const managerRoutes = new Set([
   '/team',
   '/attendance',
   '/inventory',
+  '/price-intelligence',
   '/advanced-operations',
   '/sales',
   '/controls',
+  '/daily-operations',
   '/governance',
   '/payroll',
   '/accountability',
@@ -116,8 +125,10 @@ export default function AppLayout() {
 
   const [open, setOpen] = useState(false);
   const [networkOnline, setNetworkOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [offlineQueueSummary, setOfflineQueueSummary] = useState({ pending: 0, needsReview: 0, unavailable: false });
   const [theme, setTheme] = useState(readTheme);
   const [workspace, setWorkspace] = useState(null);
+  const [groupMember, setGroupMember] = useState(false);
 
   const [isCreatorAdmin, setIsCreatorAdmin] = useState(false);
   const [creatorAccessChecked, setCreatorAccessChecked] = useState(false);
@@ -144,6 +155,43 @@ export default function AppLayout() {
       window.removeEventListener('offline', onOffline);
     };
   }, []);
+
+  // Show device-local meter-reading queue status throughout the workspace.
+  // This is visibility only: synchronization remains in Sales & Reconciliation,
+  // where the existing endpoint allow-list and server validation are enforced.
+  useEffect(() => {
+    const userId = user?.id;
+    let alive = true;
+    if (!userId) {
+      setOfflineQueueSummary({ pending: 0, needsReview: 0, unavailable: false });
+      return undefined;
+    }
+    const refreshQueueSummary = async () => {
+      try {
+        const records = await listMeterReadings(userId);
+        if (!alive) return;
+        setOfflineQueueSummary({
+          pending: records.filter((item) => !['blocked', 'failed'].includes(item.state)).length,
+          needsReview: records.filter((item) => ['blocked', 'failed'].includes(item.state)).length,
+          unavailable: false,
+        });
+      } catch {
+        if (alive) setOfflineQueueSummary((current) => ({ ...current, unavailable: true }));
+      }
+    };
+    refreshQueueSummary();
+    const timer = window.setInterval(refreshQueueSummary, 15000);
+    window.addEventListener('online', refreshQueueSummary);
+    window.addEventListener('offline', refreshQueueSummary);
+    window.addEventListener('hysmart:offline-queue-updated', refreshQueueSummary);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('online', refreshQueueSummary);
+      window.removeEventListener('offline', refreshQueueSummary);
+      window.removeEventListener('hysmart:offline-queue-updated', refreshQueueSummary);
+    };
+  }, [user?.id]);
 
   // Load the signed-in user's company and branch workspace.
   useEffect(() => {
@@ -179,6 +227,16 @@ export default function AppLayout() {
       alive = false;
     };
   }, [session]);
+
+  // Group Enterprise is an additive workspace. It does not change company or station roles.
+  useEffect(() => {
+    if (!session?.access_token) { setGroupMember(false); return undefined; }
+    let alive = true;
+    apiRequest('/group-enterprise/me', { token: session.access_token })
+      .then((data) => { if (alive) setGroupMember((data.groups || []).some(g => g.status === 'active')); })
+      .catch(() => { if (alive) setGroupMember(false); });
+    return () => { alive = false; };
+  }, [session?.access_token]);
 
   // IMPORTANT:
   // Only check App Creator Administrator access when a user visits
@@ -394,6 +452,11 @@ export default function AppLayout() {
     : activeStationRoles.includes('ATTENDANT')
       ? 'ATTENDANT'
       : null;
+  const enterpriseRestrictions = workspace?.access?.enterpriseRestrictions || {};
+  const enterpriseFeatureLocked = Boolean(
+    (isOwner && enterpriseRestrictions.ownerRestricted) ||
+    (stationRole === 'STATION_MANAGER' && enterpriseRestrictions.managerRestricted)
+  );
 
   const visibleLinks = useMemo(() => {
     let base;
@@ -420,10 +483,16 @@ export default function AppLayout() {
       ];
     }
 
-    return isCreatorAdmin
-      ? [['/creator', 'Creator Administrator', Crown], ...base]
+    const withGroup = groupMember && !base.some(([to]) => to === '/group-enterprise')
+      ? [...base, ['/group-enterprise', 'Group Enterprise', Network]]
       : base;
-  }, [isOwner, stationRole, isCreatorAdmin]);
+    const available = enterpriseFeatureLocked
+      ? withGroup.filter(([to]) => to !== '/price-intelligence')
+      : withGroup;
+    return isCreatorAdmin
+      ? [['/creator', 'Creator Administrator', Crown], ...available]
+      : available;
+  }, [isOwner, stationRole, isCreatorAdmin, groupMember, enterpriseFeatureLocked]);
 
   async function logout() {
     await signOut();
@@ -599,7 +668,7 @@ export default function AppLayout() {
       </aside>
 
       <main className="main-area">
-        {!networkOnline && <div role="status" aria-live="polite" style={{ margin: '12px 20px 0', padding: '11px 14px', border: '1px solid #e3c98c', borderRadius: 10, background: '#fff8e7', color: '#72551a', fontSize: 12, lineHeight: 1.5 }}><strong>You are offline.</strong> The app shell may remain available, but server data and most operations require internet. Only meter readings in Sales & Reconciliation can be queued locally; they remain pending until the server accepts them.</div>}
+        {(!networkOnline || offlineQueueSummary.pending > 0 || offlineQueueSummary.needsReview > 0 || offlineQueueSummary.unavailable) && <div role="status" aria-live="polite" style={{ margin: '12px 20px 0', padding: '11px 14px', border: `1px solid ${!networkOnline || offlineQueueSummary.needsReview ? '#e3c98c' : '#b8d9c5'}`, borderRadius: 10, background: !networkOnline || offlineQueueSummary.needsReview ? '#fff8e7' : '#effaf3', color: !networkOnline || offlineQueueSummary.needsReview ? '#72551a' : '#245b39', fontSize: 12, lineHeight: 1.5 }}><strong>{!networkOnline ? 'You are offline.' : 'Connection restored.'}</strong> {offlineQueueSummary.pending > 0 ? `${offlineQueueSummary.pending} offline operation${offlineQueueSummary.pending === 1 ? '' : 's'} waiting to synchronize. ` : ''}{offlineQueueSummary.needsReview > 0 ? `${offlineQueueSummary.needsReview} saved operation${offlineQueueSummary.needsReview === 1 ? '' : 's'} need review and will not be resent automatically. ` : ''}{offlineQueueSummary.unavailable ? 'The device queue could not be checked. ' : ''}Meter readings and idempotent sales collections can be queued. Collections still need a valid server-side reading and open cashier shift when synchronized; stock checks, shift actions and reconciliation remain online-only. <button type="button" onClick={() => nav('/sales')} style={{ border: 0, background: 'transparent', color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>Open Sales &amp; Reconciliation</button></div>}
         <div className="notification-center-anchor">
           <button
             className="notification-center-trigger"
@@ -782,7 +851,22 @@ export default function AppLayout() {
         </header>
 
         <div className="page-content">
-          {creatorRoute &&
+          {enterpriseFeatureLocked && !creatorRoute && (
+            <div className="notification-error" role="status" style={{ marginBottom: 16 }}>
+              <strong>Enterprise payment overdue — selected features restricted.</strong>{' '}
+              {enterpriseRestrictions.stage >= 2
+                ? 'Advanced intelligence and selected non-essential manager tools are restricted. Sales, meter readings, attendance, inventory, audit trails and historical records remain available.'
+                : 'Selected owner/director features, including advanced intelligence, new branch creation, staff invitations and non-essential company configuration changes, are restricted. Essential station operations remain available.'}{' '}
+              <button type="button" className="text-btn" onClick={() => nav('/billing')}>Open billing</button>
+            </div>
+          )}
+          {location.pathname === '/price-intelligence' && enterpriseFeatureLocked ? (
+            <section className="content-card" role="alert">
+              <h2>Advanced intelligence temporarily restricted</h2>
+              <p>This feature is temporarily unavailable under the current Enterprise billing status. Essential station operations and historical records remain accessible.</p>
+              <button type="button" className="btn btn-primary" onClick={() => nav('/billing')}>View billing</button>
+            </section>
+          ) : creatorRoute &&
           !creatorAccessChecked &&
           session?.access_token ? (
             <div className="page-loading" role="status">
@@ -806,7 +890,9 @@ export default function AppLayout() {
           )}
         </div>
 
-        <footer className="app-footer">
+        {!enterpriseFeatureLocked && <SmartCoach userId={user?.id} role={isOwner ? 'owner' : stationRole === 'STATION_MANAGER' ? 'manager' : stationRole === 'ATTENDANT' ? 'attendant' : 'general'} />}
+
+      <footer className="app-footer">
           HySmart Station <span>•</span> Keep every shift accountable.
         </footer>
       </main>
