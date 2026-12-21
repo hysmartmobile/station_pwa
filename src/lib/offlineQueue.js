@@ -1,10 +1,10 @@
 
 /**
- * HySmart Station — Durable Offline Meter Reading Queue
+ * HySmart Station — Durable Offline Operations Queue
  *
  * Database: hysmart-station-local-ops
  * Version: 2
- * Store: meter-reading-outbox
+ * Store: meter-reading-outbox (legacy name retained for compatibility)
  *
  * Compatibility:
  * - Preserves existing database and object-store names.
@@ -16,7 +16,7 @@
  * - Records are isolated by userId.
  * - Existing records are preserved during database upgrades.
  * - Immutable record identity cannot be changed by updateMeterReading().
- * - Reused idempotency keys cannot silently overwrite different readings.
+ * - Reused idempotency keys cannot silently overwrite different operations.
  */
 
 const DB_NAME = 'hysmart-station-local-ops';
@@ -102,17 +102,17 @@ function validateRecordInput({ userId, stationId, endpoint, payload }) {
     typeof payload !== 'object' ||
     Array.isArray(payload)
   ) {
-    throw createError('A valid meter reading payload is required.');
+    throw createError('A valid operational payload is required.');
   }
 
   if (!isNonEmptyString(payload.idempotencyKey)) {
     throw createError(
-      'Cannot queue a reading without an idempotency key.'
+      'Cannot queue an operation without an idempotency key.'
     );
   }
 
   if (payload.idempotencyKey.length > MAX_ID_LENGTH) {
-    throw createError('The reading idempotency key is too long.');
+    throw createError('The operation idempotency key is too long.');
   }
 
   return true;
@@ -359,7 +359,7 @@ function isSameReading(existing, incoming) {
 }
 
 /**
- * Queue a meter reading for later synchronization.
+ * Queue an eligible, idempotent operational write for later synchronization.
  *
  * Duplicate behavior:
  * - Same key + same user/station/endpoint/payload:
@@ -368,7 +368,7 @@ function isSameReading(existing, incoming) {
  * - Same key + different data:
  *   Reject instead of overwriting the existing reading.
  */
-export async function queueMeterReading({
+export async function queueOfflineOperation({
   userId,
   stationId,
   endpoint,
@@ -395,6 +395,8 @@ export async function queueMeterReading({
     lastError: null,
     attemptCount: 0,
     nextAttemptAt: null,
+    leaseToken: null,
+    leaseUntil: null,
   };
 
   return withStore('readwrite', (store) => {
@@ -420,7 +422,7 @@ export async function queueMeterReading({
 
     if (!isSameReading(existing, record)) {
       throw createError(
-        'This idempotency key already belongs to a different queued reading.',
+        'This idempotency key already belongs to a different queued operation.',
         'ConstraintError'
       );
     }
@@ -429,8 +431,13 @@ export async function queueMeterReading({
   });
 }
 
+// Preserve the original public API for existing callers.
+export async function queueMeterReading(input) {
+  return queueOfflineOperation(input);
+}
+
 /**
- * List queued readings belonging to one user.
+ * List queued operations belonging to one user.
  *
  * Results are returned in chronological order.
  */
@@ -468,9 +475,13 @@ export async function listMeterReadings(userId) {
  *
  * Existing sync code can continue updating state and lastError.
  */
-export async function updateMeterReading(id, patch = {}) {
+export async function updateMeterReading(id, userId, patch = {}) {
   if (!isNonEmptyString(id)) {
-    throw createError('A valid offline reading ID is required.');
+    throw createError('A valid offline operation ID is required.');
+  }
+
+  if (!isNonEmptyString(userId)) {
+    throw createError('A valid user ID is required to update an offline operation.');
   }
 
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
@@ -482,6 +493,8 @@ export async function updateMeterReading(id, patch = {}) {
     'lastError',
     'attemptCount',
     'nextAttemptAt',
+    'leaseToken',
+    'leaseUntil',
     'updatedAt',
   ]);
 
@@ -550,7 +563,7 @@ export async function updateMeterReading(id, patch = {}) {
     getRequest.onsuccess = () => {
       const existing = getRequest.result;
 
-      if (!existing) {
+      if (!existing || existing.userId !== userId) {
         return;
       }
 
@@ -572,7 +585,7 @@ export async function updateMeterReading(id, patch = {}) {
 
     return getRequest;
   }).then((existing) => {
-    if (!existing) {
+    if (!existing || existing.userId !== userId) {
       return null;
     }
 
@@ -589,17 +602,109 @@ export async function updateMeterReading(id, patch = {}) {
   });
 }
 
+
+/**
+ * Atomically claim one queued operation for synchronization.
+ * IndexedDB serializes read/write transactions across tabs, so only one tab
+ * can own a live lease for a given record at a time.
+ */
+export async function claimMeterReading(id, userId, leaseMs = 60_000) {
+  if (!isNonEmptyString(id) || !isNonEmptyString(userId)) return null;
+
+  const now = Date.now();
+  const token = globalThis.crypto?.randomUUID?.();
+  if (!token) throw createError('Secure operation IDs are unavailable on this device.');
+
+  let claimed = null;
+  await withStore('readwrite', (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const current = request.result;
+      if (!current || current.userId !== userId) return;
+      if (['blocked', 'failed'].includes(current.state)) return;
+      const leaseExpiry = current.leaseUntil ? Date.parse(current.leaseUntil) : 0;
+      if (current.state === 'syncing' && leaseExpiry > now) return;
+      const retryAt = current.nextAttemptAt ? Date.parse(current.nextAttemptAt) : 0;
+      if (retryAt > now) return;
+
+      claimed = {
+        ...current,
+        state: 'syncing',
+        leaseToken: token,
+        leaseUntil: new Date(now + Math.max(10_000, Number(leaseMs) || 60_000)).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+      };
+      store.put(claimed);
+    };
+    return request;
+  });
+  return claimed;
+}
+
+/** Release a claim only when this tab still owns its lease. */
+export async function releaseMeterReadingClaim(id, leaseToken, patch = {}) {
+  if (!isNonEmptyString(id) || !isNonEmptyString(leaseToken)) return null;
+  const allowed = {
+    state: patch.state || 'pending',
+    lastError: patch.lastError ?? null,
+    attemptCount: Number.isInteger(patch.attemptCount) ? patch.attemptCount : 0,
+    nextAttemptAt: patch.nextAttemptAt ?? null,
+    leaseToken: null,
+    leaseUntil: null,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!VALID_STATES.has(allowed.state)) throw createError('Invalid offline operation state.');
+  let released = null;
+  await withStore('readwrite', (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const current = request.result;
+      if (!current || current.leaseToken !== leaseToken) return;
+      released = { ...current, ...allowed };
+      store.put(released);
+    };
+    return request;
+  });
+  return released;
+}
+
 /**
  * Remove a single queued reading.
  */
-export async function removeMeterReading(id) {
-  if (!isNonEmptyString(id)) {
-    return;
+export async function removeMeterReading(id, userId, leaseToken) {
+  if (
+    !isNonEmptyString(id) ||
+    !isNonEmptyString(userId) ||
+    !isNonEmptyString(leaseToken)
+  ) {
+    return false;
   }
 
+  let removed = false;
+
   await withStore('readwrite', (store) => {
-    return store.delete(id);
+    const request = store.get(id);
+
+    request.onsuccess = () => {
+      const current = request.result;
+
+      if (
+        !current ||
+        current.userId !== userId ||
+        current.leaseToken !== leaseToken ||
+        current.state !== 'syncing'
+      ) {
+        return;
+      }
+
+      store.delete(id);
+      removed = true;
+    };
+
+    return request;
   });
+
+  return removed;
 }
 
 /**

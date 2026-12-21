@@ -20,11 +20,12 @@ export default function TeamPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
+  const [invitesRestricted, setInvitesRestricted] = useState(false);
 
   useEffect(() => {
     if (!session) return;
     apiRequest('/me', { token: session.access_token })
-      .then(data => setIsOwner(!!data.companies?.some(company => ['COMPANY_OWNER', 'COMPANY_ADMIN'].includes(company.role))))
+      .then(data => { setIsOwner(!!data.companies?.some(company => ['COMPANY_OWNER', 'COMPANY_ADMIN', 'COMPANY_DIRECTOR'].includes(company.role))); setInvitesRestricted(data?.access?.enterpriseRestrictions?.ownerRestricted === true && !!data.companies?.some(company => ['COMPANY_OWNER','COMPANY_ADMIN','COMPANY_DIRECTOR'].includes(company.role))); })
       .catch(() => setIsOwner(false));
     apiRequest('/stations', { token: session.access_token })
       .then(data => { setStations(data); const requested = location.state?.stationId; if (requested && data.some(station => station.id === requested)) setStationId(requested); else if (data[0]) setStationId(current => current || data[0].id); })
@@ -64,21 +65,22 @@ export default function TeamPage() {
 
   return <>
     <SectionHeader eyebrow="TEAM & ACCESS" title="People & invitations" description="Invite the right people to the right branch. Every invitation is email-bound, single-use and time-limited." />
+    {invitesRestricted && <Notice type="warning">New staff invitations are temporarily restricted because the Enterprise payment is overdue. Existing team members, branch assignments and historical records remain accessible. Visit Billing to resolve the payment.</Notice>}
     {error && <Notice type="error">{error}</Notice>}
     {notice && <Notice type="success">{notice}</Notice>}
     <div className="two-col">
       <section className="content-card">
-        <div className="card-heading"><UserPlus/><div><h2>Invite a team member</h2><p>{isOwner ? 'Directors can invite branch managers or petrol attendants.' : 'Branch managers can invite petrol attendants only, for their assigned branch.'} Invitations expire after 72 hours.</p></div></div>
-        <form className="stack-form" onSubmit={invite}>
+        <div className="card-heading"><UserPlus/><div><h2>Invite a team member</h2><p>{isOwner ? 'Company owners/directors can invite branch managers or petrol attendants.' : 'Branch managers can invite petrol attendants only, for their assigned branch.'} Invitations expire after 72 hours.</p></div></div>
+        <form className="stack-form" data-coach-target="team-invite" onSubmit={invite}>
           <label htmlFor="team-branch">Branch</label>
-          <select id="team-branch" value={stationId} onChange={event => setStationId(event.target.value)} required><option value="">Select a branch</option>{stations.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}</select>
+          <select id="team-branch" disabled={invitesRestricted} value={stationId} onChange={event => setStationId(event.target.value)} required><option value="">Select a branch</option>{stations.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}</select>
           <label htmlFor="team-email">Invitee email address</label>
-          <input id="team-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} placeholder="manager@company.com" />
+          <input id="team-email" disabled={invitesRestricted} type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} placeholder="manager@company.com" />
           <small className="field-hint">The invitee must register using this email address.</small>
           <label htmlFor="team-role">Invite as</label>
-          <select id="team-role" value={role} onChange={event => setRole(event.target.value)}>{isOwner && <option value="STATION_MANAGER">Branch manager</option>}<option value="ATTENDANT">Petrol attendant</option></select>
-          <small className="field-hint">{isOwner ? 'Choose the role this person should have at this branch.' : 'Your manager account can only invite attendants. Manager invitations are restricted to the company director.'}</small>
-          <button className="btn btn-primary btn-wide" disabled={busy || !stationId}><MessageCircle size={17}/>{busy ? 'Creating secure invitation…' : 'Create invitation'}</button>
+          <select id="team-role" disabled={invitesRestricted} value={role} onChange={event => setRole(event.target.value)}>{isOwner && <option value="STATION_MANAGER">Branch manager</option>}<option value="ATTENDANT">Petrol attendant</option></select>
+          <small className="field-hint">{isOwner ? 'Choose the role this person should have at this branch.' : 'Your manager account can only invite attendants. Manager invitations are restricted to the company owner/director.'}</small>
+          <button className="btn btn-primary btn-wide" disabled={busy || !stationId || invitesRestricted}><MessageCircle size={17}/>{busy ? 'Creating secure invitation…' : 'Create invitation'}</button>
         </form>
         {result && <div className="invite-result"><b>Invitation ready</b><p>Send this secure link to {result.email}. The invitee must register with this email address and will be assigned to the selected branch.</p><div className="invite-actions"><a className="btn btn-whatsapp" href={result.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle size={16}/> Send via WhatsApp</a><button type="button" className="btn btn-outline" onClick={copyLink}><Copy size={15}/> Copy link</button></div></div>}
       </section>

@@ -105,6 +105,26 @@ function exportCsv(report) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+
+const htmlSafe = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
+function printCompanyDailyClosing(report, companyName) {
+  if (!report) return;
+  const win = window.open('', '_blank');
+  if (!win) { window.alert('Please allow pop-ups to print or save this report as PDF.'); return; }
+  const pdfMoney = (value) => formatMoney(value, report.currency || getPreferredCurrency());
+  const branches = (report.branches || []).map((branch) => {
+    const shifts = (branch.shifts || []).map((shift) => {
+      const rec = shift.reconciliation || {};
+      return `<tr><td>${htmlSafe(branch.branch)}</td><td>${htmlSafe(branch.address || 'Not provided')}</td><td>${htmlSafe(shift.cashierUserId)}</td><td>${htmlSafe(shift.openedAt ? new Date(shift.openedAt).toLocaleString() : '—')}</td><td>${htmlSafe(shift.closedAt ? new Date(shift.closedAt).toLocaleString() : 'Open')}</td><td>${htmlSafe(shift.closingState || 'unknown')}</td><td>${rec.expectedSales == null ? '—' : htmlSafe(pdfMoney(rec.expectedSales))}</td><td>${rec.collections == null ? '—' : htmlSafe(pdfMoney(rec.collections))}</td><td>${rec.salesVariance == null ? '—' : htmlSafe(pdfMoney(rec.salesVariance))}</td><td>${rec.cashVariance == null ? '—' : htmlSafe(pdfMoney(rec.cashVariance))}</td><td>${htmlSafe(branch.dailyCloseSubmission?.status || 'Not submitted')}</td></tr>`;
+    }).join('');
+    return shifts || `<tr><td>${htmlSafe(branch.branch)}</td><td>${htmlSafe(branch.address || 'Not provided')}</td><td colspan="9">No cashier shifts opened on this date.</td></tr>`;
+  }).join('');
+  const totals = report.totals || {};
+  win.document.open();
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Daily Closing - ${htmlSafe(companyName)}</title><style>@page{size:A4 landscape;margin:14mm}body{font:11px Arial,sans-serif;color:#172033}.letterhead{display:flex;justify-content:space-between;border-bottom:4px solid #174b36;padding-bottom:12px;margin-bottom:18px}.brand{font-size:22px;font-weight:800;color:#174b36}.company{font-size:17px;font-weight:700;margin-top:5px}h1{font-size:18px}h2{font-size:13px;color:#174b36;margin-top:18px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #d5dce3;padding:6px;text-align:left;vertical-align:top}th{background:#edf3ef}.summary{display:flex;gap:18px;flex-wrap:wrap}.summary div{border:1px solid #d5dce3;padding:8px;min-width:120px}.foot{margin-top:20px;border-top:1px solid #d5dce3;padding-top:8px;font-size:9px;color:#667085}</style></head><body><header class="letterhead"><div><div class="brand">HYSMART STATION</div><div class="company">${htmlSafe(companyName || 'Company name not configured')}</div><div>Company-wide branch operations and shift accountability</div></div><div style="text-align:right"><b>ALL BRANCHES</b><div>Business date: ${htmlSafe(report.date)}</div><div>Generated: ${htmlSafe(new Date().toLocaleString())}</div></div></header><h1>Daily Closing & Branch Activity Report</h1><div class="summary"><div><b>Total shifts</b><br>${htmlSafe(totals.shifts || 0)}</div><div><b>Open shifts</b><br>${htmlSafe(totals.openShifts || 0)}</div><div><b>Awaiting reconciliation</b><br>${htmlSafe(totals.closedUnreconciled || 0)}</div><div><b>Reconciled shifts</b><br>${htmlSafe(totals.reconciledShifts || 0)}</div><div><b>Expected sales</b><br>${htmlSafe(pdfMoney(totals.expectedSales || 0))}</div><div><b>Collections</b><br>${htmlSafe(pdfMoney(totals.collections || 0))}</div><div><b>Sales variance</b><br>${htmlSafe(pdfMoney(totals.salesVariance || 0))}</div><div><b>Cash variance</b><br>${htmlSafe(pdfMoney(totals.cashVariance || 0))}</div></div><h2>Branch-by-branch shift status and manager submissions</h2><table><thead><tr><th>Branch</th><th>Branch address</th><th>Cashier</th><th>Opened</th><th>Closed</th><th>Shift state</th><th>Expected sales</th><th>Collections</th><th>Sales variance</th><th>Cash variance</th><th>Manager daily close</th></tr></thead><tbody>${branches || '<tr><td colspan="11">No branches configured.</td></tr>'}</tbody></table><div class="foot">Open shifts are not finalized. Closed shifts without reconciliations remain outstanding. Manager daily-close submissions require independent company-owner/director review. Variances are review signals, not automatic findings of misconduct. This report is generated from HySmart Station records and is not an independently audited financial statement.</div><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  win.document.close();
+}
+
 export default function CompanyDailyClosing() {
   const { session } = useAuth();
   const accessToken = session?.access_token;
@@ -115,6 +135,7 @@ export default function CompanyDailyClosing() {
   const [error, setError] = useState('');
   const [reviewBusy, setReviewBusy] = useState('');
   const [reviewNotice, setReviewNotice] = useState('');
+  const [companyName, setCompanyName] = useState('');
 
   // Ignore results from older requests when a newer request has started.
   const latestRequest = useRef(0);
@@ -134,13 +155,14 @@ export default function CompanyDailyClosing() {
     setError('');
 
     try {
-      const result = await apiRequest(
-        `/companies/daily-closing-report?date=${encodeURIComponent(date)}`,
-        { token: accessToken }
-      );
+      const [result, billing] = await Promise.all([
+        apiRequest(`/companies/daily-closing-report?date=${encodeURIComponent(date)}`, { token: accessToken }),
+        apiRequest('/billing/status', { token: accessToken }).catch(() => null),
+      ]);
 
       if (requestId === latestRequest.current) {
         setReport(result);
+        setCompanyName(billing?.companyName || billing?.company?.name || '');
       }
     } catch (err) {
       if (requestId === latestRequest.current) {
@@ -254,6 +276,16 @@ export default function CompanyDailyClosing() {
         >
           <Download size={15} />
           Export CSV
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => printCompanyDailyClosing(report, companyName)}
+          disabled={!report}
+        >
+          <Download size={15} />
+          Print / Save PDF
         </button>
       </div>
 
