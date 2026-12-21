@@ -1,10 +1,12 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { clearPrivateSnapshotsForUser } from '../../lib/privateOfflineCache';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
+  const lastUserIdRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [recoveryMode, setRecoveryMode] = useState(() => { try { return sessionStorage.getItem('hysmart-password-recovery') === 'true'; } catch { return false; } });
 
@@ -20,7 +22,10 @@ export function AuthProvider({ children }) {
       authEventReceived = true;
       if (!alive) return;
       if (_event === 'PASSWORD_RECOVERY') { setRecoveryMode(true); try { sessionStorage.setItem('hysmart-password-recovery', 'true'); } catch {} }
-      if (_event === 'SIGNED_OUT') { setRecoveryMode(false); try { sessionStorage.removeItem('hysmart-password-recovery'); } catch {} }
+      if (_event === 'SIGNED_OUT') { setRecoveryMode(false); try { sessionStorage.removeItem('hysmart-password-recovery'); } catch {} if (lastUserIdRef.current) clearPrivateSnapshotsForUser(lastUserIdRef.current).catch(() => {}); lastUserIdRef.current = null; }
+      const nextUserId = nextSession?.user?.id || null;
+      if (lastUserIdRef.current && nextUserId && lastUserIdRef.current !== nextUserId) clearPrivateSnapshotsForUser(lastUserIdRef.current).catch(() => {});
+      lastUserIdRef.current = nextUserId;
       setSession(nextSession || null);
       setLoading(false);
     });
@@ -32,6 +37,7 @@ export function AuthProvider({ children }) {
           setSession(null);
         } else {
           setSession(data?.session || null);
+          lastUserIdRef.current = data?.session?.user?.id || null;
         }
         setLoading(false);
       })
@@ -52,6 +58,8 @@ export function AuthProvider({ children }) {
       if (supabase) await supabase.auth.signOut();
     } finally {
       setSession(null);
+      if (lastUserIdRef.current) await clearPrivateSnapshotsForUser(lastUserIdRef.current).catch(() => {});
+      lastUserIdRef.current = null;
       setRecoveryMode(false);
       try { sessionStorage.removeItem('hysmart-password-recovery'); } catch {}
     }

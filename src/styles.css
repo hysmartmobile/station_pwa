@@ -476,7 +476,7 @@ html[data-theme="dark"] .price-intelligence-hero{background:linear-gradient(120d
 .notice-warning { border-color: rgba(217,119,6,.35); background: rgba(217,119,6,.07); color: var(--text,#334155); }
 
 
-.identity-summary-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 18px;padding:18px 20px;border:1px solid var(--border,#e5e7eb);border-radius:16px;background:var(--surface,#fff);box-shadow:0 5px 20px rgba(15,23,42,.04)}.identity-summary-main{min-width:0}.identity-summary-role{display:inline-flex;padding:5px 9px;border-radius:999px;background:var(--surface-muted,#f1f5f9);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.identity-summary-main h2{margin:9px 0 3px;font-size:21px}.identity-summary-main p{margin:2px 0;color:var(--muted,#64748b)}.identity-summary-location{font-size:13px}.identity-summary-assignment{display:flex;flex-direction:column;gap:5px;max-width:48%;text-align:right}.identity-summary-assignment span,.identity-summary-assignment small{color:var(--muted,#64748b);font-size:12px}.identity-summary-assignment strong{font-size:14px;overflow-wrap:anywhere}@media(max-width:640px){.identity-summary-card{align-items:flex-start;flex-direction:column;padding:15px}.identity-summary-assignment{max-width:100%;text-align:left}}
+.identity-summary-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 18px;padding:18px 20px;border:1px solid var(--border,#e5e7eb);border-radius:16px;background:var(--surface,#fff);box-shadow:0 5px 20px rgba(15,23,42,.04)}.identity-summary-main{min-width:0}.identity-summary-role{display:inline-flex;padding:5px 9px;border-radius:999px;background:var(--surface-muted,#f1f5f9);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.identity-summary-main h2{margin:9px 0 3px;font-size:21px}.identity-summary-main p{margin:2px 0;color:var(--muted,#64748b)}.identity-summary-location{font-size:13px}.identity-summary-assignment{display:flex;flex-direction:column;gap:5px;max-width:48%;text-align:right}.identity-summary-assignment span,.identity-summary-assignment small{color:var(--muted,#64748b);font-size:12px}.identity-summary-assignment strong{font-size:14px;overflow-wrap:anywhere}.identity-summary-billing-note{margin:-8px 0 16px;padding:9px 12px;border-left:3px solid var(--line);border-radius:5px;background:var(--soft);color:var(--muted);font-size:11px;line-height:1.5}@media(max-width:640px){.identity-summary-card{align-items:flex-start;flex-direction:column;padding:15px}.identity-summary-assignment{max-width:100%;text-align:left}}
 
 /* v2.32.0 Group Enterprise: responsive, additive group workspace surfaces. */
 .group-enterprise-page{display:grid;gap:18px}.group-enterprise-page .page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.group-enterprise-page .page-heading h1{margin:6px 0}.group-enterprise-page .page-heading p,.group-enterprise-page .content-card>p{color:var(--muted);line-height:1.65}.group-enterprise-principles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.group-enterprise-principles>div{display:grid;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.group-enterprise-principles svg{color:var(--forest2)}.group-enterprise-principles b{font-size:13px}.group-enterprise-principles span,.group-enterprise-note,.group-enterprise-footnote{font-size:11px;line-height:1.65;color:var(--muted)}.group-enterprise-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.group-enterprise-stats>div{display:grid;gap:6px;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.group-enterprise-stats small{font-size:10px;color:var(--muted)}.group-enterprise-stats strong{font-size:20px}.group-enterprise-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.group-enterprise-form label{display:grid;gap:6px;min-width:0;font-size:11px;font-weight:700}.group-enterprise-form input,.group-enterprise-form textarea{width:100%;min-width:0;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--text);font:inherit}.group-enterprise-wide{grid-column:1/-1}.group-enterprise-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}.group-enterprise-row>div:first-child{display:grid;gap:5px;min-width:0}.group-enterprise-row span,.group-enterprise-row small,.group-enterprise-quote small{font-size:11px;color:var(--muted);line-height:1.5}.group-enterprise-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.group-enterprise-actions .btn{min-height:38px;white-space:normal}.group-enterprise-quote{padding:16px 0;border-bottom:1px solid var(--line)}.group-enterprise-quote p{font-size:12px;line-height:1.65}.group-enterprise-quote .section-heading{margin:0}.group-enterprise-page .table-scroll{overflow:auto}.group-enterprise-page .data-table{min-width:680px}.group-enterprise-footnote{padding:4px 2px}.group-enterprise-footnote a{font-weight:800;color:var(--forest2)}
@@ -502,7 +502,7 @@ html[data-theme="dark"] .group-enterprise-principles>div,html[data-theme="dark"]
 .subscription-countdown-heading p{font-size:11px;line-height:1.5;color:var(--muted);margin:0}
 .subscription-countdown-state{font-size:9px;font-weight:800;padding:7px 10px;border-radius:99px;background:#e8f3e8;color:#27643b;white-space:nowrap}
 .subscription-countdown-state-warning{background:#fff2d9;color:#8b641b}
-.subscription-countdown-state-danger{background:#fde8e7;color:#a52d2a}
+.subscription-countdown-state-danger{background:#fde8e7;color:#a52d2a}.subscription-countdown-state-neutral{background:var(--soft);color:var(--muted)}
 .subscription-countdown-main{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:17px 0 13px;margin-top:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .subscription-countdown-number{font:800 clamp(22px,4vw,30px)/1.15 Manrope,sans-serif;letter-spacing:-.8px;color:var(--forest)}
 .subscription-countdown-danger .subscription-countdown-number{color:#b3312c}
@@ -532,3 +532,298 @@ html[data-theme="dark"] .group-enterprise-principles>div,html[data-theme="dark"]
 .group-enterprise-billing-policy{display:grid;gap:5px;padding:12px 14px;border:1px solid var(--border-color, #d8dee8);border-radius:10px;background:var(--surface-muted, rgba(100,116,139,.07));margin:12px 0}
 .group-enterprise-billing-policy b{font-weight:700;color:var(--text-primary, #172033)}
 .group-enterprise-billing-policy span{font-size:.92rem;line-height:1.5;color:var(--text-secondary, #475569)}
+
+/* Group Enterprise commercial payment status and background refresh */
+.group-enterprise-refresh-tools{display:grid;justify-items:end;gap:5px;min-width:max-content}
+.group-enterprise-refresh-tools small{font-size:10px;color:var(--muted)}
+.group-enterprise-payment-status{display:grid;gap:5px;margin-top:8px;font-size:11px}
+.group-enterprise-payment-status>span{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.group-enterprise-payment-status small{font-size:10px;color:var(--muted);line-height:1.5}
+@media(max-width:760px){.group-enterprise-refresh-tools{width:100%;justify-items:stretch}.group-enterprise-refresh-tools small{text-align:left}}
+
+/* v2.45.11 operational recovery dashboard */
+.recovery-dashboard .recovery-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-8px 0 18px}.recovery-dashboard .recovery-toolbar .btn{white-space:nowrap}.recovery-dashboard .stat-grid{margin:18px 0 24px}.recovery-dashboard .status-pill{display:inline-flex;padding:5px 9px;border-radius:99px;font-size:10px;font-weight:800;text-transform:capitalize;background:#e8f5e9;color:#25643a}.recovery-dashboard .status-pill.status-warning{background:#fff2d9;color:#8b641b}.recovery-dashboard .text-danger{color:#a32626!important;font-weight:800}.recovery-dashboard .text-success{color:#25643a!important;font-weight:800}.recovery-dashboard .recovery-footnote{font-size:10px;line-height:1.6;margin:4px 2px 20px}
+html[data-theme="dark"] .recovery-dashboard .status-pill{background:#1e3d2a;color:#bde2a8}html[data-theme="dark"] .recovery-dashboard .status-pill.status-warning{background:#41341d;color:#f0d48a}html[data-theme="dark"] .recovery-dashboard .text-danger{color:#ffb4b4!important}html[data-theme="dark"] .recovery-dashboard .text-success{color:#bde2a8!important}
+@media(max-width:720px){.recovery-dashboard .recovery-toolbar{align-items:flex-start;flex-direction:column}.recovery-dashboard .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Company Owner / Director branch manager oversight centre */
+.branch-manager-oversight{display:grid;gap:14px}.branch-manager-oversight .card-heading{align-items:flex-start}.branch-manager-oversight .card-heading>button{margin-left:auto;white-space:nowrap}.manager-oversight-toolbar{display:grid;grid-template-columns:150px 150px minmax(220px,1fr);gap:10px;align-items:end}.manager-oversight-toolbar>label{display:grid;gap:6px;font-size:11px;font-weight:750;color:var(--text)}.manager-oversight-toolbar input{width:100%;min-width:0;min-height:39px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--field);color:var(--text);font:inherit}.manager-oversight-search>div{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--field);color:var(--muted)}.manager-oversight-search>div input{border:0;padding-left:0;outline:none}.manager-oversight-timezone{display:flex;align-items:center;gap:6px;margin:-5px 0 0;color:var(--muted);font-size:10px}.manager-oversight-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.manager-oversight-summary>div,.manager-oversight-metrics>div{display:grid;gap:5px;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.manager-oversight-summary strong{font:800 22px Manrope,sans-serif}.manager-oversight-summary small,.manager-oversight-metrics small{font-size:10px;color:var(--muted);line-height:1.4}.manager-oversight-branches{display:grid;gap:12px}.manager-oversight-branch{border:1px solid var(--line);border-radius:12px;padding:15px;background:var(--card);min-width:0}.manager-oversight-branch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.manager-oversight-branch-head h3{font:800 16px Manrope,sans-serif;margin:0 0 5px}.manager-oversight-branch-head p{display:flex;align-items:flex-start;gap:5px;margin:0;color:var(--muted);font-size:11px;line-height:1.5}.manager-oversight-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:13px 0}.manager-oversight-metrics strong{font:800 18px Manrope,sans-serif}.manager-oversight-team-heading{display:flex;justify-content:space-between;gap:10px;margin:12px 0 8px;font-size:11px}.manager-oversight-team-heading span{color:var(--muted)}.manager-oversight-managers{display:grid;gap:8px}.manager-oversight-manager{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:9px;min-width:0}.manager-oversight-avatar{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:50%;background:var(--soft);color:var(--forest2)}.manager-oversight-manager-info{display:grid;gap:3px;min-width:0;flex:1}.manager-oversight-manager-info b{font-size:12px;overflow-wrap:anywhere}.manager-oversight-manager-info small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.manager-oversight-branch-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}.manager-oversight-branch-actions>span{font-size:10px;color:var(--muted)}.manager-oversight-attendance{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.manager-oversight-attendance-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}.manager-oversight-attendance-head h4{margin:0 0 4px;font-size:13px}.manager-oversight-attendance-head p{margin:0;color:var(--muted);font-size:10px;line-height:1.5}.manager-oversight-attendance-table{min-width:980px}.manager-oversight-attendance-table td{vertical-align:top}.manager-oversight-pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:10px;color:var(--muted)}.manager-oversight-pagination>div{display:flex;gap:6px}.manager-message-modal{width:min(560px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto}.manager-message-form{display:grid;gap:12px;margin:14px 0}.manager-message-form>label:not(.manager-message-ack){display:grid;gap:6px;font-size:11px;font-weight:750}.manager-message-form input:not([type=checkbox]),.manager-message-form textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--field);color:var(--text);font:inherit;font-size:12px}.manager-message-ack{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text)}.manager-message-ack input{width:16px;height:16px;accent-color:var(--forest2)}
+@media(max-width:720px){.manager-oversight-toolbar{grid-template-columns:1fr 1fr}.manager-oversight-search{grid-column:1/-1}.manager-oversight-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.manager-oversight-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.manager-oversight-manager{align-items:flex-start;flex-wrap:wrap}.manager-oversight-manager-info{min-width:calc(100% - 54px)}.manager-oversight-manager>.btn{margin-left:44px}.manager-oversight-pagination{align-items:flex-start;flex-direction:column}.manager-oversight-branch-actions{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.manager-oversight-toolbar{grid-template-columns:1fr}.manager-oversight-search{grid-column:auto}.branch-manager-oversight .card-heading{flex-wrap:wrap}.branch-manager-oversight .card-heading>button{margin-left:0}}
+
+.manager-oversight-branches .status-success{background:#e8f5e9;color:#25643a}.btn-sm{padding:8px 10px;font-size:10px;min-height:32px}html[data-theme="dark"] .manager-oversight-branches .status-success{background:#1e3d2a;color:#bde2a8}
+
+.manager-oversight-manager-actions{display:flex;gap:6px;flex-wrap:wrap}.manager-oversight-manager-actions .btn{white-space:nowrap}
+
+.manager-oversight-message-link{font-size:11px;font-weight:750;color:var(--forest2)}.manager-oversight-message-link a:hover{text-decoration:underline}html[data-theme="dark"] .manager-oversight-message-link{color:#b6d975}
+.branch-manager-submissions .manager-identity{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:6px;font-weight:700}.branch-manager-submissions .manager-identity small{grid-column:2;color:var(--muted);font-size:9px;font-weight:600}.branch-manager-submissions .manager-roster{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}.branch-manager-submissions .manager-roster h3{font:800 13px Manrope,sans-serif;margin:0 0 8px}.branch-manager-submissions .manager-roster-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:11px}.branch-manager-submissions .manager-roster-row span:first-child{display:grid;gap:4px}.branch-manager-submissions .manager-roster-row small{font-size:9px;color:var(--muted)}
+
+/* HySmart management intelligence popup: maintain readable contrast */
+.intelligence-modal {
+  background: #ffffff;
+  color: #17251e;
+}
+
+.intelligence-modal h2 {
+  color: #17251e;
+}
+
+.intelligence-modal p,
+.intelligence-modal li,
+.intelligence-modal small {
+  color: #46564c;
+}
+
+.intelligence-modal .intelligence-modal-head {
+  color: #267448;
+}
+
+/* Management intelligence popup – high readability */
+.intelligence-modal {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #cbd5e1;
+  padding: 26px;
+}
+
+.intelligence-modal h2 {
+  color: #111827 !important;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+}
+
+.intelligence-modal p {
+  color: #1f2937 !important;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.75;
+}
+
+.intelligence-modal ul {
+  margin: 14px 0;
+  padding-left: 22px;
+}
+
+.intelligence-modal li {
+  color: #17251e !important;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.8;
+  margin-bottom: 5px;
+}
+
+.intelligence-modal li b {
+  color: #111827 !important;
+  font-weight: 800;
+}
+
+.intelligence-modal small {
+  display: block;
+  color: #374151 !important;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.7;
+}
+
+.intelligence-modal .form-actions .btn {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.intelligence-modal .icon-btn {
+  color: #111827;
+}
+
+@media (max-width: 600px) {
+  .intelligence-modal {
+    padding: 20px;
+  }
+
+  .intelligence-modal h2 {
+    font-size: 21px;
+  }
+}
+
+/* =====================================================
+   HySmart notification centre – high contrast styling
+   ===================================================== */
+
+.notification-popover {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+.notification-popover-heading {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-bottom: 1px solid #d1d5db !important;
+}
+
+.notification-popover-heading b {
+  color: #111827 !important;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.notification-popover-heading small {
+  color: #374151 !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notification-popover-actions button {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #9ca3af !important;
+}
+
+.notification-popover-actions button:disabled {
+  color: #6b7280 !important;
+  opacity: 0.65;
+}
+
+.notification-item {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-bottom: 1px solid #d1d5db !important;
+}
+
+.notification-item:hover,
+.notification-item.notification-unread {
+  background: #f1f5f9 !important;
+}
+
+.notification-item-copy b {
+  color: #111827 !important;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.notification-item-copy > span,
+.notification-open-message > span {
+  color: #1f2937 !important;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.65;
+}
+
+.notification-item-copy small,
+.notification-item-copy .notification-sender {
+  color: #374151 !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.notification-open-message {
+  color: #111827 !important;
+}
+
+.notification-email-setting {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-top: 1px solid #d1d5db !important;
+}
+
+.notification-email-setting label,
+.notification-email-setting label b {
+  color: #111827 !important;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.notification-email-setting label small {
+  color: #374151 !important;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.notification-email-setting input[type="checkbox"] {
+  accent-color: #267448;
+}
+
+.notification-view-all {
+  background: #e5e7eb !important;
+  color: #111827 !important;
+  font-weight: 800 !important;
+  font-size: 13px;
+}
+
+.notification-empty {
+  background: #ffffff !important;
+  color: #374151 !important;
+}
+
+.notification-empty b {
+  color: #111827 !important;
+}
+
+.notification-empty span {
+  color: #374151 !important;
+}
+
+.notification-ack-btn {
+  font-weight: 800 !important;
+}
+
+.notification-error {
+  color: #991b1b !important;
+  font-weight: 600;
+}
+
+
+/* Identity card: enforce readable contrast in every theme */
+.identity-summary-card {
+  background: #ffffff !important;
+  color: #17251e !important;
+  border-color: #cbd5e1 !important;
+}
+
+.identity-summary-card .identity-summary-role {
+  background: #e8f1eb !important;
+  color: #174b32 !important;
+}
+
+.identity-summary-card .identity-summary-main h2 {
+  color: #17251e !important;
+  font-weight: 800 !important;
+}
+
+.identity-summary-card .identity-summary-main p {
+  color: #374151 !important;
+}
+
+.identity-summary-card .identity-summary-assignment,
+.identity-summary-card .identity-summary-assignment span,
+.identity-summary-card .identity-summary-assignment strong,
+.identity-summary-card .identity-summary-assignment small {
+  color: #17251e !important;
+}
+
+
+/* Owner approval summary tiles: high contrast */
+.owner-approval-counts > div {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #17251e !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.owner-approval-counts > div b {
+  color: #14532d !important;
+  font-size: 24px !important;
+  font-weight: 800 !important;
+}
+
+.owner-approval-counts > div small {
+  color: #374151 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.5;
+}

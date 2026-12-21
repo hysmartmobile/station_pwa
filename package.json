@@ -1,13 +1,13 @@
 {
   "name": "hysmart-station-frontend",
-  "version": "2.45.0",
+  "version": "2.45.27",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "node ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run"
+    "test": "vitest run && node --test test/*.contract.node.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

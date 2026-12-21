@@ -64,6 +64,14 @@ export default function BillingPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Keep the billing screen current when the global workspace monitor detects
+  // a confirmed payment, renewal, plan change or admin approval.
+  useEffect(() => {
+    const refresh = () => { load(); };
+    window.addEventListener('hysmart:billing-updated', refresh);
+    return () => window.removeEventListener('hysmart:billing-updated', refresh);
+  }, [load]);
+
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const reference = params.get('reference');

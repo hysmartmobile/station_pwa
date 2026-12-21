@@ -1,7 +1,7 @@
 
 /**
  * HySmart Station — Production PWA Service Worker
- * Version: 2.27.1
+ * Version: 2.45.27
  *
  * Responsibilities:
  * - Precache the application shell and Vite entry assets.
@@ -21,7 +21,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'hysmart-static-';
-const CACHE_VERSION = 'v2.27.1';
+const CACHE_VERSION = 'v2.45.27';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const OPTIONAL_SHELL_ASSETS = [
@@ -313,10 +313,13 @@ self.addEventListener('install', (event) => {
         await cacheRequiredEntryAssets(cache, html);
 
         // Optional resources must not block installation.
+        // Cache only the small app shell during installation. Route chunks and
+        // other hashed assets are cached on first successful use, so installation
+        // does not wait for every lazy-loaded page over a weak connection.
         await cacheOptionalShellAssets(cache);
-        await cacheGeneratedAssets(cache);
 
-        await self.skipWaiting();
+        // Do not force an update over active sessions.
+        // The browser activates this worker after existing clients close.
       } catch (error) {
         // Remove incomplete cache so a later installation can retry.
         await caches.delete(CACHE_NAME);
@@ -376,11 +379,18 @@ self.addEventListener('activate', (event) => {
  */
 async function handleNavigationRequest() {
   try {
-    return await fetch(new Request('/index.html', {
-      method: 'GET',
-      credentials: 'same-origin',
-      cache: 'no-cache',
-    }));
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    try {
+      return await fetch(new Request('/index.html', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-cache',
+        signal: controller.signal,
+      }));
+    } finally {
+      clearTimeout(timeout);
+    }
   } catch {
     const cache = await caches.open(CACHE_NAME);
 

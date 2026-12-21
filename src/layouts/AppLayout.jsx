@@ -1,6 +1,7 @@
 
 import {
   NavLink,
+  Navigate,
   Outlet,
   useLocation,
   useNavigate,
@@ -33,7 +34,7 @@ import {
   TrendingUp,
   Network,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '../lib/api';
 import { listMeterReadings } from '../lib/offlineQueue';
 import Brand from '../components/Brand';
@@ -49,6 +50,7 @@ const links = [
   ['/advanced-operations', 'POS & integrations', Cable],
   ['/sales', 'Sales & reconciliation', Receipt],
   ['/controls', 'Tank & cash controls', Scale],
+  ['/recovery', 'Operational recovery', Activity],
   ['/governance', 'Audit & disputes', ShieldCheck],
   ['/reports', 'Financial reports', FileSpreadsheet],
   ['/price-intelligence', 'Price intelligence', TrendingUp],
@@ -57,6 +59,7 @@ const links = [
   ['/accountability', 'Money handovers', ArrowLeftRight],
   ['/alerts', 'Operational alerts', BellRing],
   ['/messages', 'Staff messages', MessageSquare],
+  ['/management-queries', 'Management Queries', ShieldCheck],
   ['/company-settings', 'Company settings', Building2],
   ['/group-enterprise', 'Group Enterprise', Network],
   ['/support', 'Support & FAQs', LifeBuoy],
@@ -73,12 +76,14 @@ const managerRoutes = new Set([
   '/advanced-operations',
   '/sales',
   '/controls',
+  '/recovery',
   '/daily-operations',
   '/governance',
   '/payroll',
   '/accountability',
   '/alerts',
   '/messages',
+  '/management-queries',
   '/support',
   '/account-security',
 ]);
@@ -100,6 +105,38 @@ const generalRoutes = new Set([
   '/support',
   '/account-security',
 ]);
+
+// Prefetch a page chunk when a user points to or focuses its navigation item.
+// This keeps initial startup small while making the next screen feel immediate.
+const routePreloaders = {
+  '/': () => import('../pages/OverviewPage.jsx'),
+  '/stations': () => import('../pages/StationsPage.jsx'),
+  '/team': () => import('../pages/TeamPage.jsx'),
+  '/attendance': () => import('../pages/AttendancePage.jsx'),
+  '/inventory': () => import('../pages/InventoryPage.jsx'),
+  '/advanced-operations': () => import('../pages/AdvancedOperationsPage.jsx'),
+  '/sales': () => import('../pages/SalesPage.jsx'),
+  '/controls': () => import('../pages/ControlsPage.jsx'),
+  '/recovery': () => import('../pages/RecoveryDashboardPage.jsx'),
+  '/governance': () => import('../pages/GovernancePage.jsx'),
+  '/reports': () => import('../pages/ReportsPage.jsx'),
+  '/price-intelligence': () => import('../pages/PriceIntelligencePage.jsx'),
+  '/daily-operations': () => import('../pages/BranchDailyOperationsPage.jsx'),
+  '/payroll': () => import('../pages/PayrollPage.jsx'),
+  '/accountability': () => import('../pages/AccountabilityPage.jsx'),
+  '/alerts': () => import('../pages/AlertsPage.jsx'),
+  '/messages': () => import('../pages/MessagesPage.jsx'),
+  '/management-queries': () => import('../pages/ManagementQueriesPage.jsx'),
+  '/company-settings': () => import('../pages/CompanySettingsPage.jsx'),
+  '/group-enterprise': () => import('../pages/GroupEnterprisePage.jsx'),
+  '/support': () => import('../pages/SupportPage.jsx'),
+  '/account-security': () => import('../pages/AccountSecurityPage.jsx'),
+};
+
+function preloadRoute(path) {
+  const preload = routePreloaders[path];
+  if (preload) preload().catch(() => {});
+}
 
 function readTheme() {
   try {
@@ -128,6 +165,7 @@ export default function AppLayout() {
   const [offlineQueueSummary, setOfflineQueueSummary] = useState({ pending: 0, needsReview: 0, unavailable: false });
   const [theme, setTheme] = useState(readTheme);
   const [workspace, setWorkspace] = useState(null);
+  const billingSnapshotRef = useRef(null);
   const [groupMember, setGroupMember] = useState(false);
 
   const [isCreatorAdmin, setIsCreatorAdmin] = useState(false);
@@ -144,6 +182,20 @@ export default function AppLayout() {
   const [emailPreferenceNotice, setEmailPreferenceNotice] = useState('');
 
   const creatorRoute = isCreatorPath(location.pathname);
+  const isCompanyLeader = (workspace?.companies || []).some((membership) =>
+    membership.status === 'active' && ['COMPANY_OWNER', 'COMPANY_DIRECTOR', 'COMPANY_ADMIN'].includes(String(membership.role || '').toUpperCase()),
+  );
+  const activeCompanyMembership = (workspace?.companies || []).find((membership) =>
+    membership.status === 'active' && ['COMPANY_OWNER', 'COMPANY_DIRECTOR', 'COMPANY_ADMIN'].includes(String(membership.role || '').toUpperCase()),
+  );
+  const activeStationMembership = (workspace?.stationMemberships || []).find(membership =>
+    membership.status === 'active' && ['STATION_MANAGER', 'ATTENDANT'].includes(String(membership.role || '').toUpperCase())
+  );
+  const workspaceRoleLabel = activeCompanyMembership
+    ? (String(activeCompanyMembership.role).toUpperCase() === 'COMPANY_DIRECTOR' ? 'Company Director'
+      : String(activeCompanyMembership.role).toUpperCase() === 'COMPANY_ADMIN' ? 'Company Owner / Admin' : 'Company Owner')
+    : String(activeStationMembership?.role || '').toUpperCase() === 'STATION_MANAGER' ? 'Branch Manager'
+      : String(activeStationMembership?.role || '').toUpperCase() === 'ATTENDANT' ? 'Attendant' : 'Workspace user';
 
   useEffect(() => {
     const onOnline = () => setNetworkOnline(true);
@@ -227,6 +279,75 @@ export default function AppLayout() {
       alive = false;
     };
   }, [session]);
+
+  // Platform-wide subscription/payment synchronisation. The server's billing status
+  // is the source of truth for Starter, Multi-Branch, Enterprise and Group Enterprise.
+  // Polling catches Paystack webhook confirmation and Platform Admin bank-transfer
+  // approval even when the customer dashboard has remained open in another tab/device.
+  useEffect(() => {
+    const token = session?.access_token;
+    if (!token) {
+      billingSnapshotRef.current = null;
+      return undefined;
+    }
+
+    billingSnapshotRef.current = null;
+    let alive = true;
+    let checking = false;
+    const syncBillingState = async () => {
+      if (!alive || checking || document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        const status = await apiRequest('/billing/status', { token });
+        if (!alive) return;
+        // Include commercial ledgers as well as the active entitlement. This catches
+        // verified Enterprise and Group Enterprise payments even before a separate
+        // licence-activation step changes the subscription entitlement.
+        const [enterpriseLedger, groupLedger] = await Promise.all([
+          isCompanyLeader ? apiRequest('/billing/enterprise', { token }).catch(() => null) : Promise.resolve(null),
+          groupMember ? apiRequest('/group-enterprise/requests', { token }).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (!alive) return;
+        const snapshot = JSON.stringify({ status: status ?? null, enterpriseLedger, groupLedger });
+        const previous = billingSnapshotRef.current;
+        billingSnapshotRef.current = snapshot;
+
+        // Refresh the company/branch workspace on first sync and whenever any
+        // authoritative subscription, entitlement, capacity or payment state changes.
+        if (previous !== null && snapshot !== previous) {
+          const freshWorkspace = await apiRequest('/me', { token });
+          if (!alive) return;
+          setWorkspace(freshWorkspace);
+          const currency = freshWorkspace?.companies?.[0]?.companies?.currency ||
+            freshWorkspace?.stations?.[0]?.company_currency || 'NGN';
+          try { localStorage.setItem('hysmart-company-currency', currency); } catch {}
+          if (previous !== null) {
+            window.dispatchEvent(new CustomEvent('hysmart:billing-updated', {
+              detail: { status, checkedAt: new Date().toISOString() },
+            }));
+          }
+        }
+      } catch {
+        // Keep the last known-good workspace. The next foreground poll retries.
+      } finally {
+        checking = false;
+      }
+    };
+
+    syncBillingState();
+    // Preserve automatic payment detection while spreading traffic across users.
+    const timer = window.setInterval(syncBillingState, 30000 + Math.floor(Math.random() * 15000));
+    const onFocus = () => syncBillingState();
+    const onVisibility = () => { if (document.visibilityState === 'visible') syncBillingState(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [session?.access_token, isCompanyLeader, groupMember]);
 
   // Group Enterprise is an additive workspace. It does not change company or station roles.
   useEffect(() => {
@@ -409,7 +530,7 @@ export default function AppLayout() {
 
     loadInbox();
 
-    const timer = window.setInterval(loadInbox, 30000);
+    const timer = window.setInterval(loadInbox, 45000 + Math.floor(Math.random() * 15000));
     const refresh = () => loadInbox();
 
     window.addEventListener('hysmart:notifications-refresh', refresh);
@@ -437,11 +558,13 @@ export default function AppLayout() {
 
   const isOwner = Boolean(
     workspace?.companies?.some((company) =>
-      ['COMPANY_OWNER', 'COMPANY_ADMIN', 'COMPANY_DIRECTOR'].includes(
+      company.status === 'active' && ['COMPANY_OWNER', 'COMPANY_ADMIN', 'COMPANY_DIRECTOR'].includes(
         company.role
       )
     )
   );
+
+  const isManagementLeader = Boolean(workspace?.companies?.some((company) => company.status === 'active' && ['COMPANY_OWNER', 'COMPANY_DIRECTOR'].includes(String(company.role || '').toUpperCase())));
 
   const activeStationRoles = (workspace?.stationMemberships || [])
     .filter((member) => member.status === 'active')
@@ -463,7 +586,7 @@ export default function AppLayout() {
 
     if (isOwner) {
       base = [
-        ...links,
+        ...links.filter(([to]) => to !== '/attendance' && (to !== '/management-queries' || isManagementLeader || stationRole === 'STATION_MANAGER')),
         ['/user-guide/owner', 'Owner user guide', BookOpen],
       ];
     } else if (stationRole === 'STATION_MANAGER') {
@@ -492,7 +615,7 @@ export default function AppLayout() {
     return isCreatorAdmin
       ? [['/creator', 'Creator Administrator', Crown], ...available]
       : available;
-  }, [isOwner, stationRole, isCreatorAdmin, groupMember, enterpriseFeatureLocked]);
+  }, [isOwner, isManagementLeader, stationRole, isCreatorAdmin, groupMember, enterpriseFeatureLocked]);
 
   async function logout() {
     await signOut();
@@ -600,6 +723,10 @@ export default function AppLayout() {
     }
   }
 
+  if (isOwner && location.pathname === '/attendance') {
+    return <Navigate to="/" replace />;
+  }
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
@@ -614,6 +741,8 @@ export default function AppLayout() {
               to={to}
               end={to === '/'}
               onClick={() => setOpen(false)}
+              onMouseEnter={() => preloadRoute(to)}
+              onFocus={() => preloadRoute(to)}
             >
               <Icon size={18} />
               {label}
@@ -655,7 +784,7 @@ export default function AppLayout() {
             </span>
 
             <span className="user-meta">
-              <b>{user?.user_metadata?.full_name || 'Workspace user'}</b>
+              <b>{user?.user_metadata?.full_name || user?.user_metadata?.name || workspaceRoleLabel}</b>
               <small>{user?.email || user?.phone || 'Signed in'}</small>
             </span>
           </div>
@@ -739,6 +868,11 @@ export default function AppLayout() {
                       />
 
                       <div className="notification-item-copy">
+                        {item.message_type === 'direct' && item.senderRole && (
+                          <small className="notification-sender">
+                            Sender role: {item.senderRole.replaceAll('_', ' ')}
+                          </small>
+                        )}
                         <button
                           className="notification-open-message"
                           onClick={() => openNotification(item)}

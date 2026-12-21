@@ -25,6 +25,7 @@ const AttendancePage = lazy(() => import('./pages/AttendancePage.jsx'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage.jsx'));
 const SalesPage = lazy(() => import('./pages/SalesPage.jsx'));
 const ControlsPage = lazy(() => import('./pages/ControlsPage.jsx'));
+const RecoveryDashboardPage = lazy(() => import('./pages/RecoveryDashboardPage.jsx'));
 const CompanySetupPage = lazy(() => import('./pages/CompanySetupPage.jsx'));
 const GettingStartedPage = lazy(() => import('./pages/GettingStartedPage.jsx'));
 const UserGuidePage = lazy(() => import('./pages/UserGuidePage.jsx'));
@@ -36,6 +37,7 @@ const PayrollPage = lazy(() => import('./pages/PayrollPage.jsx'));
 const AccountabilityPage = lazy(() => import('./pages/AccountabilityPage.jsx'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage.jsx'));
 const MessagesPage = lazy(() => import('./pages/MessagesPage.jsx'));
+const ManagementQueriesPage = lazy(() => import('./pages/ManagementQueriesPage.jsx'));
 const AdvancedOperationsPage = lazy(() => import('./pages/AdvancedOperationsPage.jsx'));
 const CompanySettingsPage = lazy(() => import('./pages/CompanySettingsPage.jsx'));
 const SupportPage = lazy(() => import('./pages/SupportPage.jsx'));
@@ -305,6 +307,7 @@ export default function App() {
             />
             <Route path="sales" element={<SalesPage />} />
             <Route path="controls" element={<ControlsPage />} />
+            <Route path="recovery" element={<RecoveryDashboardPage />} />
             <Route path="governance" element={<GovernancePage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="price-intelligence" element={<PriceIntelligencePage />} />
@@ -316,6 +319,7 @@ export default function App() {
             />
             <Route path="alerts" element={<AlertsPage />} />
             <Route path="messages" element={<MessagesPage />} />
+            <Route path="management-queries" element={<ManagementQueriesPage />} />
             <Route
               path="company-settings"
               element={<CompanySettingsPage />}

@@ -33,6 +33,8 @@ export default function ReportsPage() {
   const [expenseForm, setExpenseForm] = useState({ stationId: '', category: 'maintenance', description: '', amount: '', incurredOn: dateString(new Date()), reference: '' });
   const [expenseBusy, setExpenseBusy] = useState(false);
   const [expenseNotice, setExpenseNotice] = useState('');
+  const [isCompanyLeader, setIsCompanyLeader] = useState(false);
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const [audit, setAudit] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -43,15 +45,18 @@ export default function ReportsPage() {
     if (!session) return;
     if (!rangeFrom || !rangeTo || rangeFrom > rangeTo) { setError('Choose a valid date range.'); return; }
     if ((new Date(`${rangeTo}T00:00:00Z`) - new Date(`${rangeFrom}T00:00:00Z`))/86400000 > 366) { setError('Choose a date range of no more than 367 calendar days.'); return; }
-    setLoading(true); setError(''); setAuditError('');
+    setLoading(true); setError(''); setAuditError(''); setRoleLoaded(false);
     try {
-      const [financial, profit, auditResult, expenseResult, billing] = await Promise.all([
+      const [financial, profit, auditResult, expenseResult, billing, me] = await Promise.all([
         apiRequest(`/companies/financial-report?from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`, { token: session.access_token }),
         apiRequest(`/companies/profit-loss-report?from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`, { token: session.access_token }).catch(() => null),
         apiRequest(`/companies/audit?from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`, { token: session.access_token }).catch(e => { setAuditError(e.message || 'Audit export could not be loaded.'); return null; }),
         apiRequest('/companies/expenses', { token: session.access_token }).catch(() => null),
         apiRequest('/billing/status', { token: session.access_token }).catch(() => null),
+        apiRequest('/me', { token: session.access_token }).catch(() => null),
       ]);
+      setIsCompanyLeader((me?.companies || []).some(c => c.status === 'active' && ['COMPANY_OWNER','COMPANY_ADMIN','COMPANY_DIRECTOR'].includes(c.role)));
+      setRoleLoaded(Boolean(me));
       setCompanyName(billing?.companyName || billing?.company?.name || '');
       setFrom(rangeFrom); setTo(rangeTo); setReport(financial); setProfitLoss(profit); setExpenses(Array.isArray(expenseResult) ? expenseResult : (expenseResult?.expenses || expenseResult?.data || [])); setAudit(auditResult?.events || []);
     } catch (e) { setError(e.message || 'Unable to load financial report.'); setReport(null); }
@@ -118,9 +123,9 @@ export default function ReportsPage() {
       <div className="table-scroll"><table className="data-table"><thead><tr><th>Branch</th><th>Revenue</th><th>Cost of goods sold</th><th>Gross profit</th><th>Approved expenses + accrued payroll</th><th>Net operating result</th><th>Cost coverage</th></tr></thead><tbody>{(profitLoss.branches||[]).map(b=><tr key={b.stationId}><td><b>{b.branch}</b></td><td>{money(b.revenue)}</td><td>{b.costOfGoodsSold==null?'Not verified':money(b.costOfGoodsSold)}</td><td>{b.grossProfit==null?'Not verified':money(b.grossProfit)}</td><td>{money(b.operatingExpenses)}</td><td>{b.netOperatingResult==null?'Not verified':money(b.netOperatingResult)}</td><td><span className={`status-badge ${b.costCoverageComplete?'':'status-pending'}`}>{b.costCoverageComplete?'Complete':'Missing opening cost'}</span></td></tr>)}</tbody></table></div>
       </>}
     </section>
-    <section className="content-card"><div className="card-heading"><Wallet/><div><h2>Operating expenses & independent approval</h2><p>Managers and company leadership can submit expenses with a supporting reference. A different owner/director must approve them before they affect profit and loss.</p></div></div>
+    <section className="content-card"><div className="card-heading"><Wallet/><div><h2>Operating expenses & independent approval</h2><p>Review branch expense submissions, approval status and supporting references. Routine expense entry belongs to the assigned Branch Manager.</p></div></div>
       {expenseNotice&&<Notice type="success">{expenseNotice}</Notice>}
-      <form className="inline-form" onSubmit={async e=>{e.preventDefault();if(!session)return;setExpenseBusy(true);setExpenseNotice('');try{await apiRequest('/companies/expenses',{token:session.access_token,method:'POST',body:expenseForm});setExpenseNotice('Expense submitted for independent review; it will not affect profit and loss until approved.');setExpenseForm(s=>({...s,description:'',amount:'',reference:''}));await load();}catch(err){setError(err.message||'Could not submit expense.');}finally{setExpenseBusy(false);}}}>
+      {roleLoaded && !isCompanyLeader && <form className="inline-form" onSubmit={async e=>{e.preventDefault();if(!session)return;setExpenseBusy(true);setExpenseNotice('');try{await apiRequest('/companies/expenses',{token:session.access_token,method:'POST',body:expenseForm});setExpenseNotice('Expense submitted for independent review; it will not affect profit and loss until approved.');setExpenseForm(s=>({...s,description:'',amount:'',reference:''}));await load();}catch(err){setError(err.message||'Could not submit expense.');}finally{setExpenseBusy(false);}}}>
         <div><label>Branch ID</label><input required value={expenseForm.stationId} onChange={e=>setExpenseForm(s=>({...s,stationId:e.target.value}))} placeholder="Paste branch ID from Stations"/></div>
         <div><label>Category</label><select value={expenseForm.category} onChange={e=>setExpenseForm(s=>({...s,category:e.target.value}))}>{['utilities','staff','maintenance','security','transport','bank_charges','rent','taxes','generator_fuel','licenses','office_supplies','insurance','communications','staff_welfare','professional_fees','repairs','other'].map(x=><option key={x} value={x}>{x.replaceAll('_',' ')}</option>)}</select></div>
         <div><label>Expense date</label><input required type="date" value={expenseForm.incurredOn} onChange={e=>setExpenseForm(s=>({...s,incurredOn:e.target.value}))}/></div>
@@ -128,8 +133,10 @@ export default function ReportsPage() {
         <div><label>Description</label><input required minLength="3" value={expenseForm.description} onChange={e=>setExpenseForm(s=>({...s,description:e.target.value}))} placeholder="What was purchased or paid?"/></div>
         <div><label>Receipt / reference</label><input required minLength="2" value={expenseForm.reference} onChange={e=>setExpenseForm(s=>({...s,reference:e.target.value}))} placeholder="Receipt or transfer reference"/></div>
         <button className="btn btn-primary" disabled={expenseBusy}>{expenseBusy?'Submitting…':'Submit expense for review'}</button>
-      </form>
-      <p className="report-footnote">The form requires a branch ID. Review pending expenses through the company governance workflow; submitters cannot approve their own expenses.</p>
+      </form>}
+      {roleLoaded && isCompanyLeader && <Notice type="info">Owner/Director view: this is a review-only expense register. Branch Managers submit expenses from their branch workspace; use Payroll & Branch Expenses to approve, reject and verify payment evidence.</Notice>}
+      {!roleLoaded && <Notice type="warning">Your role could not be verified. Expense entry is hidden until the server confirms your active company membership.</Notice>}
+      <p className="report-footnote">Pending expenses are excluded from profit and loss until approved. Payment verification is tracked separately from approval.</p>
       {expenses.length>0&&<div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Branch</th><th>Category</th><th>Description</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead><tbody>{expenses.map(e=><tr key={e.id}><td>{e.incurred_on}</td><td>{e.stations?.name||e.station_id}</td><td>{e.category}</td><td>{e.description}</td><td>{e.reference}</td><td>{money(e.amount)}</td><td><span className={`status-badge ${e.status==='approved'?'':'status-pending'}`}>{e.status}</span>{e.status==='pending'&&e.requested_by!==user?.id&&<><button className="btn btn-outline" onClick={async()=>{try{await apiRequest(`/companies/expenses/${e.id}/review`,{token:session.access_token,method:'POST',body:{approve:true,note:'Supporting reference reviewed'}});setExpenseNotice('Expense approved and included in reports.');await load();}catch(err){setError(err.message||'Could not approve expense.');}}}>Approve</button><button className="btn btn-outline" onClick={async()=>{try{await apiRequest(`/companies/expenses/${e.id}/review`,{token:session.access_token,method:'POST',body:{approve:false,note:'Supporting evidence or business purpose requires correction'}});setExpenseNotice('Expense rejected; it will not affect profit and loss.');await load();}catch(err){setError(err.message||'Could not reject expense.');}}}>Reject</button></>}</td></tr>)}</tbody></table></div>}
     </section>
     <section className="content-card"><div className="card-heading"><ShieldCheck/><div><h2>Audit export</h2><p>Company-wide actions recorded in the selected period. Export includes actor IDs and metadata for investigation.</p></div><button className="btn btn-outline" onClick={exportAudit} disabled={!audit.length}><Download size={15}/> Export audit CSV</button></div>

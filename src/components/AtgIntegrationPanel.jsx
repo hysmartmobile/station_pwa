@@ -30,7 +30,8 @@ export default function AtgIntegrationPanel({ stationId, tanks = [], token }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!stationId || !token) return undefined;
-    const timer = window.setInterval(load, 30_000);
+    // Jitter device-status polling across clients to avoid synchronized bursts.
+    const timer = window.setInterval(load, 45_000 + Math.floor(Math.random() * 15_000));
     return () => window.clearInterval(timer);
   }, [stationId, token, load]);
 

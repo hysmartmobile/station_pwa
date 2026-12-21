@@ -10,16 +10,21 @@ import { Link, useNavigate } from 'react-router-dom';
 import CompanyRiskPulse from './CompanyRiskPulse';
 import CompanyDailyClosing from './CompanyDailyClosing';
 import SubscriptionCountdownCard from '../components/SubscriptionCountdownCard';
+import BranchManagerOversight from '../components/BranchManagerOversight';
+import BranchManagerSubmissionPanel from '../components/BranchManagerSubmissionPanel';
 
 const money = value => formatMoney(value);
 const number = value => new Intl.NumberFormat('en-NG', { maximumFractionDigits: 2 }).format(Number(value || 0));
 const localDateKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+const COMPANY_LEADER_ROLES = new Set(['COMPANY_OWNER', 'COMPANY_ADMIN', 'COMPANY_DIRECTOR']);
 
 export default function OverviewPage() {
   const { session, user } = useAuth();
   const nav = useNavigate();
   const [me, setMe] = useState(null);
   const [billing, setBilling] = useState(null);
+  const [billingError, setBillingError] = useState('');
+  const [billingLoading, setBillingLoading] = useState(false);
   const [audit, setAudit] = useState([]);
   const [summary, setSummary] = useState(null);
   const [stationWorkspace, setStationWorkspace] = useState(null);
@@ -31,28 +36,91 @@ export default function OverviewPage() {
   const [intelligencePopup, setIntelligencePopup] = useState(false);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const dashboardRefreshLock = useRef(false);
+  // A request generation prevents stale responses from overwriting a newer
+  // session/request. Do not use a boolean lock here: React StrictMode runs
+  // effects as setup -> cleanup -> setup in development, and a lock held by
+  // the first (now inactive) request would suppress the second live request.
+  const dashboardRequestGeneration = useRef(0);
 
   async function loadDashboard(token, activeCheck = () => true) {
-    if (dashboardRefreshLock.current) return;
-    dashboardRefreshLock.current = true;
+    const requestGeneration = ++dashboardRequestGeneration.current;
+    const isCurrentRequest = () => activeCheck() && requestGeneration === dashboardRequestGeneration.current;
     setRefreshing(true);
     setError('');
     try {
-      const [profile, plan, auditData] = await Promise.all([
-        apiRequest('/me', { token }),
-        apiRequest('/billing/status', { token }).catch(() => null),
-        apiRequest('/companies/audit', { token }).catch(() => null),
-      ]);
-      if (!activeCheck()) return;
-      setMe(profile); setBilling(plan); setAudit(auditData?.events || []);
+      // First resolve only authoritative active memberships. This lightweight
+      // endpoint does not wait for station aggregation, billing, audit or dashboard
+      // enrichment, so a valid Owner/Director role can render immediately.
+      const roleProfile = await apiRequest('/me/role', { token, timeoutMs: 10000 });
+      if (!isCurrentRequest()) return;
+      setMe(roleProfile);
+
+      // Load the complete profile and audit independently after the role is known.
+      // A slow audit must never block role resolution. The full profile may enrich
+      // the bootstrap profile, but a failure must not erase the verified role.
+      const profile = await apiRequest('/me', { token, timeoutMs: 20000 });
+      if (!isCurrentRequest()) return;
+      setMe(profile);
+      // Audit history is supplementary and must not hold up workspace loading.
+      apiRequest('/companies/audit', { token })
+        .then(auditData => { if (isCurrentRequest()) setAudit(auditData?.events || []); })
+        .catch(() => { if (isCurrentRequest()) setAudit([]); });
+      const hasCompanyBillingAccess = (profile.companies || []).some(company =>
+        company.status === 'active' && COMPANY_LEADER_ROLES.has(company.role)
+      );
+      let plan = null;
+      let planError = '';
+      if (hasCompanyBillingAccess) {
+        setBillingLoading(true);
+        try {
+          plan = await apiRequest('/billing/status', { token });
+          if (!plan || typeof plan !== 'object') throw new Error('The billing service returned an invalid subscription response.');
+        } catch (billingLoadError) {
+          planError = billingLoadError?.message || 'Billing information could not be loaded.';
+        } finally {
+          setBillingLoading(false);
+        }
+      } else {
+        setBilling(null);
+        setBillingError('');
+      }
+      if (!isCurrentRequest()) return;
+      // Keep the Owner/Director trial countdown visible even if the separate
+      // billing endpoint is temporarily unavailable. The trial end date is
+      // read-only data already returned by /me (or the fast /me/role bootstrap);
+      // this fallback never grants or changes access.
+      if (!plan && hasCompanyBillingAccess) {
+        const membership = (profile.companies || []).find(company =>
+          company.status === 'active' && COMPANY_LEADER_ROLES.has(company.role)
+        );
+        const trialEndsAt = profile.access?.trialEndsAt || membership?.companies?.trial_ends_at || null;
+        if (trialEndsAt && Number.isFinite(new Date(trialEndsAt).getTime())) {
+          const delta = new Date(trialEndsAt).getTime() - Date.now();
+          const daysRemaining = delta > 0 ? Math.ceil(delta / 86400000) : 0;
+          plan = {
+            trialActive: delta > 0,
+            paidActive: false,
+            trialEndsAt,
+            subscription: null,
+            subscriptionCountdown: {
+              kind: 'trial', label: 'Free trial', dueAt: new Date(trialEndsAt).toISOString(),
+              daysRemaining, daysOverdue: delta > 0 ? 0 : Math.floor(Math.max(0, -delta) / 86400000),
+              state: delta > 0 ? 'active' : 'due',
+              licence: { perpetual: false, expiresAt: new Date(trialEndsAt).toISOString() },
+              maintenance: null,
+            },
+          };
+        }
+      }
+      setBilling(plan);
+      setBillingError(planError);
       if (!profile.companies?.length && !profile.stations?.length) { nav('/setup', { replace: true }); return; }
       if (profile.companies?.length) {
         const [companySummary, controlCentre] = await Promise.all([
           apiRequest('/companies/dashboard-summary', { token }),
           apiRequest('/companies/owner-control-centre', { token }).catch(error => ({ __error: error.message || 'Unable to load pending approvals.' }))
         ]);
-        if (activeCheck()) {
+        if (isCurrentRequest()) {
           setSummary(companySummary);
           setOwnerControlCentre(controlCentre.__error ? null : controlCentre);
           setOwnerControlCentreError(controlCentre.__error || '');
@@ -73,15 +141,24 @@ export default function OverviewPage() {
             apiRequest(`/attendance?stationId=${stationId}`, { token }).catch(() => []),
             assigned.stationRole === 'STATION_MANAGER' ? apiRequest(`/operations/meter-approvals?stationId=${stationId}`, { token }).catch(() => null) : Promise.resolve(null),
           ]);
-          if (activeCheck()) setStationWorkspace({ station: assigned, operations, controls, attendance: Array.isArray(attendance) ? attendance : [], approvals });
-        } else if (activeCheck()) setStationWorkspace(null);
+          if (isCurrentRequest()) setStationWorkspace({ station: assigned, operations, controls, attendance: Array.isArray(attendance) ? attendance : [], approvals });
+        } else if (isCurrentRequest()) setStationWorkspace(null);
       }
-    } catch (e) { if (activeCheck()) setError(e.message || 'Unable to load dashboard data.'); }
-    finally { dashboardRefreshLock.current = false; if (activeCheck()) setRefreshing(false); }
+    } catch (e) { if (isCurrentRequest()) setError(e.message || 'Unable to load dashboard data.'); }
+    finally { if (isCurrentRequest()) setRefreshing(false); }
   }
 
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session) {
+      setMe(null);
+      setBilling(null);
+      setStationWorkspace(null);
+      return undefined;
+    }
+    // Never show the previous account's role/dashboard while a new session loads.
+    setMe(null);
+    setBilling(null);
+    setStationWorkspace(null);
     let active = true;
     const refresh = () => {
       if (document.visibilityState === 'visible') {
@@ -154,23 +231,21 @@ export default function OverviewPage() {
     acc.salesAllTime += Number(b.salesAllTime || 0);
     acc.collectionsToday += Number(b.collectionsToday || 0);
     acc.collectionsAllTime += Number(b.collectionsAllTime || 0);
-    acc.attendanceToday += Number(b.attendanceToday || 0);
-    acc.openShifts += Number(b.openShifts || 0);
     acc.managers += Number(b.managerCount || 0);
     acc.attendants += Number(b.attendantCount || 0);
     acc.pumps += Number(b.pumpCount || 0);
     acc.tanks += Number(b.tankCount || 0);
     return acc;
-  }, { salesToday: 0, salesAllTime: 0, collectionsToday: 0, collectionsAllTime: 0, attendanceToday: 0, openShifts: 0, managers: 0, attendants: 0, pumps: 0, tanks: 0 }), [branches]);
+  }, { salesToday: 0, salesAllTime: 0, collectionsToday: 0, collectionsAllTime: 0, managers: 0, attendants: 0, pumps: 0, tanks: 0 }), [branches]);
 
-  const ownerMembership = (me?.companies || []).find(c => ['COMPANY_OWNER','COMPANY_ADMIN','COMPANY_DIRECTOR'].includes(c.role)) || me?.companies?.[0];
+  const ownerMembership = (me?.companies || []).find(c => c.status === 'active' && COMPANY_LEADER_ROLES.has(c.role));
   const owner = !!ownerMembership;
   const activeStation = stationWorkspace?.station || (me?.stations || []).find(s => s.stationRole === 'STATION_MANAGER' || s.stationRole === 'ATTENDANT') || (me?.stations || [])[0];
   const displayName = me?.user?.displayName || user?.user_metadata?.full_name || user?.user_metadata?.name || me?.user?.email || user?.email || 'User';
   const companyName = ownerMembership?.companies?.name || activeStation?.company_name || 'Company';
   const assignedNozzles = stationWorkspace?.operations?.data?.assignedNozzles || [];
-  const manager = me?.stationMemberships?.some(m => m.role === 'STATION_MANAGER');
-  const attendant = me?.stationMemberships?.some(m => m.role === 'ATTENDANT');
+  const manager = me?.stationMemberships?.some(m => m.status === 'active' && m.role === 'STATION_MANAGER');
+  const attendant = me?.stationMemberships?.some(m => m.status === 'active' && m.role === 'ATTENDANT');
   const roleLabel = owner ? (ownerMembership?.role === 'COMPANY_DIRECTOR' ? 'Company Director' : ownerMembership?.role === 'COMPANY_ADMIN' ? 'Company Owner/Director' : 'Company Owner') : manager ? 'Branch Manager' : attendant ? 'Attendant' : 'Workspace User';
   useEffect(() => {
     if (!session?.access_token || !owner) { setPriceIntelligenceSummary(null); setPriceIntelligenceError(''); return undefined; }
@@ -180,13 +255,27 @@ export default function OverviewPage() {
   }, [session?.access_token, owner]);
   const activeBranches = branches.filter(b => b.status === 'active').length;
 
+  // /me is the source of truth for workspace role selection. Until it has loaded,
+  // render a neutral loading/error state rather than assuming this user is staff.
+  if (!me) {
+    return <section className="content-card workspace-loading-card" aria-live="polite">
+      <h2>{error ? 'Workspace could not be identified' : 'Loading your workspace…'}</h2>
+      <p>{error || 'Verifying your active company and branch memberships before displaying role-specific information.'}</p>
+      {error && <button className="btn btn-outline" type="button" onClick={() => session && loadDashboard(session.access_token)}>Retry</button>}
+    </section>;
+  }
+
   return <>
-    <SectionHeader eyebrow={owner ? 'COMPANY CONTROL CENTRE' : 'DAILY CONTROL'} title={owner ? 'Company overview' : 'Operations overview'} description={owner ? 'Consolidated performance across every branch, calculated from recorded operations.' : 'A clear starting point for your assigned station operations.'} action={<button className="btn btn-outline" onClick={() => session && loadDashboard(session.access_token)} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing' : 'Refresh'}</button>} />
+    <SectionHeader eyebrow={owner ? 'COMPANY CONTROL CENTRE' : 'DAILY CONTROL'} title={owner ? 'Company overview' : 'Operations overview'} description={owner ? 'Executive view of company finances, branch performance, management, approvals and operational risks.' : 'A clear starting point for your assigned station operations.'} action={<button className="btn btn-outline" onClick={() => session && loadDashboard(session.access_token)} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing' : 'Refresh'}</button>} />
     <section className="identity-summary-card" aria-label="Signed-in workspace identity"><div className="identity-summary-main"><span className="identity-summary-role">{roleLabel}</span><h2>{displayName}</h2><p>{companyName}</p>{!owner && activeStation && <p className="identity-summary-location">{activeStation.name}{activeStation.address ? ` · ${activeStation.address}` : ''}</p>}</div>{!owner && <div className="identity-summary-assignment"><span>{manager ? 'Assigned branch' : 'Assigned nozzle(s)'}</span>{manager ? <strong>{activeStation?.name || 'Branch not assigned'}</strong> : assignedNozzles.length ? <strong>{assignedNozzles.map(n => n.name).join(', ')}</strong> : <strong>{stationWorkspace?.operations?.data?.openCashShift ? 'No nozzle assigned to your open shift' : 'No open shift / nozzle assignment'}</strong>}{attendant && assignedNozzles.length > 0 && <small>{assignedNozzles.map(n => `${n.name}${n.station_pumps?.name ? ` · ${n.station_pumps.name}` : ''}`).join(' | ')}</small>}</div>}</section>
     {error && <Notice type="error">{error} — check the API, database migration and environment configuration.</Notice>}
-    <div className="welcome-panel"><div><span className="pill pill-light">HYSMART STATION</span><h2>{owner ? 'Your whole business. One clear view.' : manager ? 'Your branch. Your team. Your shift.' : attendant ? 'Your shift starts with clear records.' : 'Good operations start with good records.'}</h2><p>{owner ? 'Review sales, collections, attendance, staffing and equipment across all branches without opening each branch separately.' : manager ? 'Manage only your assigned branch, support attendants and keep daily operations accountable.' : attendant ? 'Record your attendance and keep every shift reading and collection accurate.' : 'Manage branches, people, shifts and fuel records from one place.'}</p></div><div className="welcome-art"><Fuel size={70}/><span>MEASURE · REVIEW · IMPROVE</span></div></div>
+    {owner && billingError && <Notice type="warning">Your subscription and licence countdown could not be loaded: {billingError} Refresh the dashboard to retry. Your existing access permissions have not been changed.</Notice>}
+    {me && !owner && <p className="identity-summary-billing-note">Subscription and licence countdown details are available to the Company Owner/Director account.</p>}
+    <div className="welcome-panel"><div><span className="pill pill-light">HYSMART STATION</span><h2>{owner ? 'Your whole business. One clear view.' : manager ? 'Your branch. Your team. Your shift.' : attendant ? 'Your shift starts with clear records.' : 'Good operations start with good records.'}</h2><p>{owner ? 'Review sales, collections, branch performance, staffing, equipment, approvals and operational risks across the company.' : manager ? 'Manage only your assigned branch, support attendants and keep daily operations accountable.' : attendant ? 'Record your attendance and keep every shift reading and collection accurate.' : 'Manage branches, people, shifts and fuel records from one place.'}</p></div><div className="welcome-art"><Fuel size={70}/><span>MEASURE · REVIEW · IMPROVE</span></div></div>
     {billing && <div className={`plan-banner ${billing.paidActive ? 'plan-banner-active' : 'plan-banner-locked'}`}><div className="plan-banner-icon">{billing.paidActive ? <ShieldCheck size={20}/> : <Clock3 size={20}/>}</div><div className="plan-banner-copy"><b>{billing.paidActive ? (billing.subscription?.perpetual_licence || billing.subscription?.commercial_option === 'perpetual' ? 'Enterprise perpetual licence active' : `${billing.subscription?.plan === 'enterprise' ? 'Enterprise' : billing.subscription?.plan === 'multi' ? 'Multi-Branch' : 'Starter'} plan active`) : billing.trialActive ? 'Your 7-day trial is running' : 'Upgrade required to create branches'}</b><p>{billing.paidActive ? (billing.subscription?.perpetual_licence || billing.subscription?.commercial_option === 'perpetual' ? `${billing.branchCount} of ${billing.branchLimit} branches in use · software licence has no expiry; annual maintenance is renewed separately.` : `${billing.branchCount} of ${billing.branchLimit} branches in use · subscription / licence period ends ${billing.subscription?.current_period_end ? new Date(billing.subscription.current_period_end).toLocaleDateString() : 'on the recorded renewal date'}`) : billing.trialActive ? `Trial ends ${new Date(billing.trialEndsAt).toLocaleDateString()}. Branch creation, team setup and operational features are available during your trial.` : 'Choose Starter for one branch, Multi-Branch for up to five branches, or contact HySmart for a custom Enterprise plan for six or more branches.'}</p></div><Link className="btn btn-primary" to="/billing">{billing.paidActive ? 'Manage plan' : 'View plans'} <ArrowUpRight size={16}/></Link></div>}
+    {owner && billingLoading && !billing && <section className="subscription-countdown-card" aria-live="polite"><div className="subscription-countdown-heading"><span className="subscription-countdown-eyebrow">SUBSCRIPTION &amp; LICENCE</span><h2>Loading your company subscription…</h2><p>Retrieving the authoritative billing and renewal record.</p></div></section>}
     {owner && billing?.subscriptionCountdown && <SubscriptionCountdownCard countdown={billing.subscriptionCountdown} subscription={billing.subscription} billingManagedByGroup={billing.billingManagedByGroup === true}/> }
+    {owner && billing && !billing.subscriptionCountdown && <Notice type="warning">The billing service returned subscription details without a countdown. No expiry date has been assumed. Please refresh or contact support with the request ID if this persists.</Notice>}
 
     {owner ? <>
       <section className="content-card owner-price-intelligence-summary">
@@ -201,7 +290,6 @@ export default function OverviewPage() {
         <StatCard label="Sales today" value={summary ? money(totals.salesToday) : '—'} detail="Meter-based expected sales" icon={Receipt}/>
         <StatCard label="Collections today" value={summary ? money(totals.collectionsToday) : '—'} detail="Recorded payments received" icon={Wallet}/>
         <StatCard label="Branches" value={summary ? `${activeBranches}/${branches.length}` : '—'} detail="Active / total branches" icon={Building2}/>
-        <StatCard label="Attendance today" value={summary ? number(totals.attendanceToday) : '—'} detail={`${number(totals.openShifts)} open attendance shifts`} icon={ClipboardCheck}/>
       </div>
       <div className="stat-grid company-stat-grid company-stat-grid-secondary">
         <StatCard label="All-time expected sales" value={summary ? money(totals.salesAllTime) : '—'} detail="Sum of saved meter readings" icon={Activity}/>
@@ -210,6 +298,8 @@ export default function OverviewPage() {
         <StatCard label="Pumps / tanks" value={summary ? `${number(totals.pumps)} / ${number(totals.tanks)}` : '—'} detail="Active equipment configured" icon={Fuel}/>
       </div>
       <CompanyRiskPulse />
+      <BranchManagerOversight token={session?.access_token} />
+      <BranchManagerSubmissionPanel />
       <section className="content-card intelligence-panel">
         <div className="card-heading"><BrainCircuit/><div><h2>HySmart Operational Intelligence</h2><p>Explainable checks of recorded branch activity, reconciliation patterns and covered month-to-date operating results.</p></div><Link className="text-btn" to="/alerts">Open all alerts</Link></div>
         {intelligence.lossBranches.length === 0 && intelligence.alerts.length === 0 ? <p className="loading-line">No current intelligence exceptions were returned. Normal daily reconciliation and physical stock checks are still required.</p> : <div className="record-list">
@@ -227,23 +317,20 @@ export default function OverviewPage() {
           <div className="owner-approval-counts">
             <div><b>{ownerControlCentre.counts?.deliveries || 0}</b><small>Delivery gauges</small></div>
             <div><b>{ownerControlCentre.counts?.fuelPrices || 0}</b><small>Fuel prices</small></div>
-            <div><b>{(ownerControlCentre.counts?.litreMeters || 0) + (ownerControlCentre.counts?.kgMeters || 0)}</b><small>Meter readings</small></div>
             <div><b>{(ownerControlCentre.counts?.litreStockAdjustments || 0) + (ownerControlCentre.counts?.kgStockAdjustments || 0)}</b><small>Stock adjustments</small></div>
           </div>
           {ownerControlCentre.approvals?.length ? <div className="record-list">
             {ownerControlCentre.approvals.slice(0, 12).map(item => {
               const route = item.type === 'delivery_gauge' || item.type === 'fuel_price' ? '/inventory' : '/controls';
-              const title = item.type === 'delivery_gauge' ? 'Post-delivery tank gauge' : item.type === 'fuel_price' ? 'Fuel price change' : item.type === 'litre_meter' || item.type === 'kg_meter' ? 'Meter reading review' : 'Stock adjustment';
+              const title = item.type === 'delivery_gauge' ? 'Post-delivery tank gauge' : item.type === 'fuel_price' ? 'Fuel price change' : 'Stock adjustment';
               const detail = item.type === 'delivery_gauge'
                 ? `${item.delivery?.supplier_name || 'Supplier not recorded'} · ${item.tankName || 'Tank'} · expected ${number(item.expected_stock_units)} ${item.unit_of_measure}, measured ${number(item.measured_stock_units)} · variance ${number(item.variance_units)}`
                 : item.type === 'fuel_price'
                   ? `${item.productName || 'Product'} · ${money(item.previous_price_per_unit)} → ${money(item.proposed_price_per_unit)} · ${item.reason || 'No reason supplied'}`
-                  : item.type === 'litre_meter' || item.type === 'kg_meter'
-                    ? `${item.productName || item.nozzleName || 'Nozzle'} · ${number(item.litres_sold ?? item.kg_sold)} ${item.type === 'kg_meter' ? 'kg' : 'litres'} · expected ${money(item.expected_amount)}`
-                    : `${item.tankName || 'Tank'} · ${number(item.quantity_delta_litres ?? item.quantity_delta_kg)} ${item.type === 'kg_stock_adjustment' ? 'kg' : 'litres'} · ${item.reason}`;
+                  : `${item.tankName || 'Tank'} · ${number(item.quantity_delta_litres ?? item.quantity_delta_kg)} ${item.type === 'kg_stock_adjustment' ? 'kg' : 'litres'} · ${item.reason}`;
               return <article className="record-row" key={`${item.type}:${item.id}`}>
                 <span className="record-icon"><ClipboardCheck size={17}/></span>
-                <div className="record-main"><b>{title} · {item.branchName}</b><small>{detail}</small><small>Submitted {item.submittedAt ? new Date(item.submittedAt).toLocaleString() : 'date unavailable'}</small><Link className="alert-action-link" to={route}>Review in {route === '/controls' ? (item.type.includes('meter') ? 'Meter approvals' : 'Tank & cash controls') : 'Inventory & approvals'} →</Link></div>
+                <div className="record-main"><b>{title} · {item.branchName}</b><small>{detail}</small><small>Submitted {item.submittedAt ? new Date(item.submittedAt).toLocaleString() : 'date unavailable'}</small><Link className="alert-action-link" to={route}>Review in {route === '/controls' ? 'Tank & cash controls' : 'Inventory & approvals'} →</Link></div>
                 <span className="status-badge status-pending">Pending</span>
               </article>;
             })}
@@ -252,7 +339,7 @@ export default function OverviewPage() {
         </>}
       </section>
       <section className="content-card company-branch-report"><div className="card-heading"><Building2/><div><h2>Branch performance</h2><p>Sales and collections are calculated from the records stored for each branch.</p></div><Link className="text-btn" to="/stations">Manage branches</Link></div>
-        {!summary ? <p className="loading-line">Loading company totals…</p> : branches.length === 0 ? <p className="loading-line">No branches have been created yet. Create your first branch to start recording operations.</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Branch</th><th>Team</th><th>Attendance today</th><th>Sales today</th><th>Collections today</th><th>Latest reconciliation</th></tr></thead><tbody>{branches.map(b => <tr key={b.id}><td><b>{b.name}</b><small className="table-subline">{b.address || 'No address recorded'} · {b.status}</small></td><td>{number(b.managerCount)} mgr · {number(b.attendantCount)} attendants</td><td>{number(b.attendanceToday)} <small className="table-subline">{number(b.openShifts)} open</small></td><td>{money(b.salesToday)}</td><td>{money(b.collectionsToday)}</td><td>{b.latestReconciliation ? <><span className={`status-badge ${b.latestReconciliation.status === 'balanced' ? '' : 'status-pending'}`}>{b.latestReconciliation.status}</span><small className="table-subline">{b.latestReconciliation.date} · variance {money(b.latestReconciliation.variance)}</small></> : <span className="muted-text"><AlertTriangle size={13}/> Not reconciled</span>}</td></tr>)}</tbody><tfoot><tr><th>Company total</th><th>{number(totals.managers)} mgr · {number(totals.attendants)} attendants</th><th>{number(totals.attendanceToday)}</th><th>{money(totals.salesToday)}</th><th>{money(totals.collectionsToday)}</th><th>All branches</th></tr></tfoot></table></div>}
+        {!summary ? <p className="loading-line">Loading company totals…</p> : branches.length === 0 ? <p className="loading-line">No branches have been created yet. Create your first branch to start recording operations.</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Branch</th><th>Team</th><th>Sales today</th><th>Collections today</th><th>Latest reconciliation</th></tr></thead><tbody>{branches.map(b => <tr key={b.id}><td><b>{b.name}</b><small className="table-subline">{b.address || 'No address recorded'} · {b.status}</small></td><td>{number(b.managerCount)} mgr · {number(b.attendantCount)} attendants</td><td>{money(b.salesToday)}</td><td>{money(b.collectionsToday)}</td><td>{b.latestReconciliation ? <><span className={`status-badge ${b.latestReconciliation.status === 'balanced' ? '' : 'status-pending'}`}>{b.latestReconciliation.status}</span><small className="table-subline">{b.latestReconciliation.date} · variance {money(b.latestReconciliation.variance)}</small></> : <span className="muted-text"><AlertTriangle size={13}/> Not reconciled</span>}</td></tr>)}</tbody><tfoot><tr><th>Company total</th><th>{number(totals.managers)} mgr · {number(totals.attendants)} attendants</th><th>{money(totals.salesToday)}</th><th>{money(totals.collectionsToday)}</th><th>All branches</th></tr></tfoot></table></div>}
         <p className="report-footnote">Sales are based on meter readings; collections are payment entries. They are intentionally shown separately. Collections are net of recorded approved reversals. Book stock is not a substitute for a physical tank dip, and pending or rejected meter readings must not be treated as official sales.</p>
       </section>
     </> : <>
@@ -276,7 +363,7 @@ export default function OverviewPage() {
       {(owner || manager) && <Link to="/stations" className="shortcut-card"><Building2/><span><b>Stations & branches</b><small>{owner ? 'Create branches and review company-wide assignments.' : 'Open your assigned branch.'}</small></span><ArrowUpRight/></Link>}
       {owner && <Link to="/price-intelligence" className="shortcut-card"><Wallet/><span><b>Cash Flow & Price Intelligence</b><small>Review break-even prices, inventory exposure and procurement decisions across branches.</small></span><ArrowUpRight/></Link>}
       {(owner || manager) && <Link to="/team" className="shortcut-card"><Users/><span><b>People & invitations</b><small>{owner ? 'Invite managers and attendants.' : 'Manage permitted branch team access.'}</small></span><ArrowUpRight/></Link>}
-      <Link to="/attendance" className="shortcut-card"><Clock3/><span><b>{attendant && !manager ? 'My attendance' : 'Attendance'}</b><small>{attendant && !manager ? 'Clock in or out and review your own shift records.' : 'Review attendance entries and exceptions.'}</small></span><ArrowUpRight/></Link>
+      {!owner && <Link to="/attendance" className="shortcut-card"><Clock3/><span><b>{attendant && !manager ? 'My attendance' : 'Attendance'}</b><small>{attendant && !manager ? 'Clock in or out and review your own shift records.' : 'Review attendance entries and exceptions.'}</small></span><ArrowUpRight/></Link>}
       {(owner || manager) && <Link to="/inventory" className="shortcut-card"><Fuel/><span><b>Fuel inventory</b><small>Configure products, tanks and stock checks.</small></span><ArrowUpRight/></Link>}
       <Link to="/sales" className="shortcut-card"><Receipt/><span><b>{attendant && !manager ? 'Meter readings & collections' : 'Sales & reconciliation'}</b><small>{attendant && !manager ? 'Record your meter readings and payment collections.' : 'Record sales and reconcile collections.'}</small></span><ArrowUpRight/></Link>
       {(owner || manager) && <Link to="/controls" className="shortcut-card"><Scale/><span><b>Tank & cash controls</b><small>Review stock controls, cash shifts and reconciliations.</small></span><ArrowUpRight/></Link>}

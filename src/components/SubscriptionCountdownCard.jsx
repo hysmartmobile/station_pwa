@@ -23,7 +23,7 @@ export default function SubscriptionCountdownCard({ countdown, subscription, bil
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!countdown || countdown.kind === 'none') return null;
+  if (!countdown) return null;
 
   const perpetual = countdown.kind === 'perpetual_maintenance';
   const trial = countdown.kind === 'trial';
@@ -33,7 +33,7 @@ export default function SubscriptionCountdownCard({ countdown, subscription, bil
   const pendingVerification = maintenance?.paymentStatus === 'pending_verification';
   const isOverdue = primary.tone === 'danger' || (maintenanceCountdown?.tone === 'danger' && !pendingVerification);
   const isDueSoon = primary.tone === 'warning' || (maintenanceCountdown?.tone === 'warning' && !pendingVerification);
-  const stateTone = isOverdue ? 'danger' : isDueSoon ? 'warning' : 'good';
+  const stateTone = isOverdue ? 'danger' : isDueSoon ? 'warning' : primary.tone === 'neutral' && !perpetual ? 'neutral' : 'good';
   const title = perpetual ? 'Perpetual software licence' : countdown.label;
   const dueDescription = perpetual
     ? 'Your software licence does not expire. Only annual maintenance requires renewal.'
@@ -70,11 +70,12 @@ export default function SubscriptionCountdownCard({ countdown, subscription, bil
       {pendingVerification ? <span className="subscription-maintenance-status">Verification pending</span> : <CreditCard size={19}/>}
     </div>}
 
-    {!perpetual && countdown.state === 'due' && <p className="subscription-countdown-note">Your renewal date has arrived. Please complete payment and allow independent verification. Essential station operations remain available under the applicable billing policy.</p>}
+    {countdown.kind === 'none' && <p className="subscription-countdown-note">No active subscription or trial end date is recorded for this company. The countdown will appear when the authoritative billing record is available; no expiry date has been assumed.</p>}
+    {!perpetual && countdown.kind !== 'none' && countdown.state === 'due' && <p className="subscription-countdown-note">Your renewal date has arrived. Please complete payment and allow independent verification. Essential station operations remain available under the applicable billing policy.</p>}
     {perpetual && !maintenance && <p className="subscription-countdown-note">The perpetual licence is active. Annual maintenance renewal details are not currently available in the billing record; contact HySmart support to confirm the next due date.</p>}
 
     <div className="subscription-countdown-footer">
-      <span>{subscription?.plan === 'enterprise' ? `${Number(subscription.branch_limit || 0).toLocaleString('en-NG')} contracted branches` : billingManagedByGroup ? 'Group-managed billing' : subscription?.plan ? `${subscription.plan === 'multi' ? 'Multi-Branch' : 'Starter'} plan` : 'Trial access'}</span>
+      <span>{countdown.kind === 'none' ? 'Billing record unavailable' : subscription?.plan === 'enterprise' ? `${Number(subscription.branch_limit || 0).toLocaleString('en-NG')} contracted branches` : billingManagedByGroup ? 'Group-managed billing' : subscription?.plan ? `${subscription.plan === 'multi' ? 'Multi-Branch' : 'Starter'} plan` : 'Trial access'}</span>
       <Link to="/billing">View billing &amp; payment details <span aria-hidden="true">→</span></Link>
     </div>
   </section>;

@@ -50,15 +50,18 @@ function exportCsv(report) {
     [
       'Branch',
       'Shift ID',
-      'Cashier user ID',
+      'Attendant / cashier',
       'Shift status',
       'Opening time',
       'Closing time',
       'Closing state',
-      'Expected sales NGN',
-      'Collections NGN',
-      'Sales variance NGN',
+      'Approved meter sales NGN',
+      'Net collections NGN',
+      'Sales difference NGN',
       'Cash variance NGN',
+      'Approved litres',
+      'Approved kilograms',
+      'Pending meter reviews',
       'Reconciled at',
       'Handover note',
     ],
@@ -71,15 +74,18 @@ function exportCsv(report) {
       rows.push([
         branch.branch ?? '',
         shift.shiftId ?? '',
-        shift.cashierUserId ?? '',
+        shift.attendantName || shift.attendantEmail || shift.cashierUserId || '',
         shift.status ?? '',
         shift.openedAt ?? '',
         shift.closedAt ?? '',
         shift.closingState ?? '',
-        reconciliation?.expectedSales ?? '',
-        reconciliation?.collections ?? '',
-        reconciliation?.salesVariance ?? '',
-        reconciliation?.cashVariance ?? '',
+        reconciliation?.expectedSales ?? shift.expectedSales ?? '',
+        reconciliation?.collections ?? shift.collections ?? '',
+        reconciliation?.salesVariance ?? shift.salesVariance ?? '',
+        reconciliation?.cashVariance ?? shift.cashVariance ?? '',
+        shift.gaugeLitres ?? '',
+        shift.gaugeKg ?? '',
+        shift.pendingMeterReadings ?? '',
         reconciliation?.reconciledAt ?? '',
         reconciliation?.handoverNote ?? '',
       ]);
@@ -115,7 +121,7 @@ function printCompanyDailyClosing(report, companyName) {
   const branches = (report.branches || []).map((branch) => {
     const shifts = (branch.shifts || []).map((shift) => {
       const rec = shift.reconciliation || {};
-      return `<tr><td>${htmlSafe(branch.branch)}</td><td>${htmlSafe(branch.address || 'Not provided')}</td><td>${htmlSafe(shift.cashierUserId)}</td><td>${htmlSafe(shift.openedAt ? new Date(shift.openedAt).toLocaleString() : '—')}</td><td>${htmlSafe(shift.closedAt ? new Date(shift.closedAt).toLocaleString() : 'Open')}</td><td>${htmlSafe(shift.closingState || 'unknown')}</td><td>${rec.expectedSales == null ? '—' : htmlSafe(pdfMoney(rec.expectedSales))}</td><td>${rec.collections == null ? '—' : htmlSafe(pdfMoney(rec.collections))}</td><td>${rec.salesVariance == null ? '—' : htmlSafe(pdfMoney(rec.salesVariance))}</td><td>${rec.cashVariance == null ? '—' : htmlSafe(pdfMoney(rec.cashVariance))}</td><td>${htmlSafe(branch.dailyCloseSubmission?.status || 'Not submitted')}</td></tr>`;
+      return `<tr><td>${htmlSafe(branch.branch)}</td><td>${htmlSafe(branch.address || 'Not provided')}</td><td>${htmlSafe(shift.attendantName || shift.attendantEmail || shift.cashierUserId)}</td><td>${htmlSafe(shift.openedAt ? new Date(shift.openedAt).toLocaleString() : '—')}</td><td>${htmlSafe(shift.closedAt ? new Date(shift.closedAt).toLocaleString() : 'Open')}</td><td>${htmlSafe(shift.closingState || 'unknown')}</td><td>${shift.expectedSales == null ? '—' : htmlSafe(pdfMoney(shift.expectedSales))}</td><td>${shift.collections == null ? '—' : htmlSafe(pdfMoney(shift.collections))}</td><td>${shift.salesVariance == null ? '—' : htmlSafe(pdfMoney(shift.salesVariance))}</td><td>${shift.cashVariance == null ? '—' : htmlSafe(pdfMoney(shift.cashVariance))}</td><td>${htmlSafe(branch.dailyCloseSubmission?.status || 'Not submitted')}</td></tr>`;
     }).join('');
     return shifts || `<tr><td>${htmlSafe(branch.branch)}</td><td>${htmlSafe(branch.address || 'Not provided')}</td><td colspan="9">No cashier shifts opened on this date.</td></tr>`;
   }).join('');
@@ -187,6 +193,15 @@ export default function CompanyDailyClosing() {
 
   const review = async (id, approve) => {
     if (!accessToken || !id || reviewBusy) return;
+    let note = 'Reviewed by company owner/director';
+    if (!approve) {
+      note = window.prompt('Enter the reason for rejecting this branch daily close. The manager will need this to correct and resubmit:', 'Please investigate the reported sales or cash variance and resubmit.');
+      if (note === null) return;
+      if (note.trim().length < 3) {
+        setError('A rejection reason of at least 3 characters is required.');
+        return;
+      }
+    }
 
     setReviewBusy(id);
     setError('');
@@ -198,9 +213,7 @@ export default function CompanyDailyClosing() {
         method: 'POST',
         body: {
           approve,
-          note: approve
-            ? 'Reviewed by company owner'
-            : 'Please address the branch close issues and resubmit',
+          note: note.trim(),
         },
       });
 
@@ -229,8 +242,8 @@ export default function CompanyDailyClosing() {
         <div>
           <h2>Daily closing report</h2>
           <p>
-            Company-wide shift closure status and saved reconciliations,
-            grouped by shift opening date.
+            Company-wide branch sales, attendant performance, collections,
+            reconciliation differences and manager-submitted daily closes.
           </p>
         </div>
 
@@ -316,12 +329,79 @@ export default function CompanyDailyClosing() {
         />
 
         <StatCard
-          label="Reconciled collections"
+          label="Approved meter volume"
+          value={report ? `${Number(totals.gaugeLitres || 0).toLocaleString()} L · ${Number(totals.gaugeKg || 0).toLocaleString()} kg` : '—'}
+          detail="Approved nozzle-meter volume; not a physical tank dip"
+          icon={CalendarCheck}
+        />
+
+        <StatCard
+          label="Net collections recorded"
           value={report ? money(totals.collections) : '—'}
-          detail={`Expected sales ${money(totals.expectedSales)}`}
+          detail={`Approved meter sales ${money(totals.expectedSales)}`}
           icon={ShieldCheck}
         />
       </div>
+
+      {report && branches.length > 0 && (
+        <>
+          <div className="card-heading company-branch-accountability-heading">
+            <div><h3>Branch sales & reconciliation at a glance</h3><p>Meter-derived approved sales are compared with net recorded collections. Unreconciled shifts are clearly marked provisional.</p></div>
+          </div>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead><tr><th>Branch</th><th>Approved meter sales</th><th>Approved meter volume</th><th>Net collections</th><th>Difference</th><th>Balance status</th><th>Manager submission</th></tr></thead>
+              <tbody>{branches.map((branch) => {
+                const variance = Number(branch.salesVariance || 0);
+                const hasPending = Number(branch.shiftsAwaitingReconciliation || 0) > 0 || (branch.shifts || []).some((shift) => shift.status === 'open');
+                const status = Number(branch.shortShifts || 0) > 0 ? 'Short' : Number(branch.overShifts || 0) > 0 ? 'Over' : hasPending ? 'Provisional' : Number(branch.balancedShifts || 0) > 0 ? 'Balanced' : 'No sales';
+                return <tr key={branch.stationId}>
+                  <td><b>{branch.branch}</b><small className="table-subline">{branch.status || ''} · {branch.shifts?.length || 0} shifts</small></td>
+                  <td>{money(branch.expectedSales)}</td>
+                  <td>{Number(branch.gaugeLitres || 0).toLocaleString()} L · {Number(branch.gaugeKg || 0).toLocaleString()} kg</td>
+                  <td>{money(branch.collections)}</td>
+                  <td>{money(variance)}</td>
+                  <td><span className={`status-badge ${status === 'Balanced' ? '' : status === 'Short' || status === 'Over' ? 'status-pending' : ''}`}>{status}</span><small className="table-subline">{branch.balancedShifts || 0} balanced · {branch.shortShifts || 0} short · {branch.overShifts || 0} over</small></td>
+                  <td>
+                    <span className={`status-badge ${branch.dailyCloseSubmission?.status === 'approved' ? '' : branch.dailyCloseSubmission?.status === 'submitted' ? 'status-pending' : ''}`}>{branch.dailyCloseSubmission?.status || 'Not submitted'}</span>
+                    {branch.dailyCloseSubmission && <small className="table-subline">Revision {branch.dailyCloseSubmission.revision ?? 1}</small>}
+                    {branch.dailyCloseSubmission?.submittedByName && <small className="table-subline">Submitted by {branch.dailyCloseSubmission.submittedByName} · Branch Manager</small>}
+                    {branch.dailyCloseSubmission?.submitted_at && <small className="table-subline">Submitted: {new Date(branch.dailyCloseSubmission.submitted_at).toLocaleString()}</small>}
+                    {branch.dailyCloseSubmission?.summary && <small className="table-subline">Manager report: {branch.dailyCloseSubmission.summary.shiftCount ?? 0} shifts · sales {money(branch.dailyCloseSubmission.summary.expectedSales)} · collections {money(branch.dailyCloseSubmission.summary.collections)} · sales difference {money(branch.dailyCloseSubmission.summary.salesVariance)} · cash difference {money(branch.dailyCloseSubmission.summary.cashVariance)}</small>}
+                    {branch.dailyCloseSubmission?.manager_note && <small className="table-subline">Handover: {branch.dailyCloseSubmission.manager_note}</small>}
+                    {branch.dailyCloseSubmission?.reviewedByName && <small className="table-subline">Reviewed by {branch.dailyCloseSubmission.reviewedByName} · Company leadership</small>}
+                    {branch.dailyCloseSubmission?.reviewed_at && <small className="table-subline">Reviewed: {new Date(branch.dailyCloseSubmission.reviewed_at).toLocaleString()}</small>}
+                    {branch.dailyCloseSubmission?.review_note && <small className="table-subline">Owner review: {branch.dailyCloseSubmission.review_note}</small>}
+                    {(branch.dailyCloseRevisions || []).length > 0 && <details className="daily-close-revision-history">
+                      <summary>Previous revisions ({branch.dailyCloseRevisions.length})</summary>
+                      {branch.dailyCloseRevisions.map((revision) => <article key={revision.id} className="revision-history-item">
+                        <strong>Revision {revision.revision} · {revision.status}</strong>
+                        <small className="table-subline">Submitted by {revision.submittedByName || 'Branch Manager'} · {revision.submitted_at ? new Date(revision.submitted_at).toLocaleString() : 'Date unavailable'}</small>
+                        {revision.reviewedByName && <small className="table-subline">Reviewed by {revision.reviewedByName}</small>}
+                        {revision.reviewed_at && <small className="table-subline">Reviewed: {new Date(revision.reviewed_at).toLocaleString()}</small>}
+                        {revision.review_note && <small className="table-subline">Review reason: {revision.review_note}</small>}
+                        {revision.manager_note && <small className="table-subline">Manager handover: {revision.manager_note}</small>}
+                        {revision.summary && <small className="table-subline">Sales {money(revision.summary.expectedSales)} · collections {money(revision.summary.collections)} · sales difference {money(revision.summary.salesVariance)} · cash difference {money(revision.summary.cashVariance)}</small>}
+                      </article>)}
+                    </details>}
+                    {branch.dailyCloseSubmission?.status === 'submitted' && <div className="tabs-row"><button type="button" className="btn btn-primary" disabled={Boolean(reviewBusy)} onClick={() => void review(branch.dailyCloseSubmission.id, true)}>{reviewBusy === branch.dailyCloseSubmission.id ? 'Reviewing…' : 'Approve'}</button><button type="button" className="btn btn-outline" disabled={Boolean(reviewBusy)} onClick={() => void review(branch.dailyCloseSubmission.id, false)}>Reject</button></div>}
+                  </td>
+                </tr>;
+              })}</tbody>
+              <tfoot><tr><th>Company total</th><th>{money(totals.expectedSales)}</th><th>{Number(totals.gaugeLitres || 0).toLocaleString()} L · {Number(totals.gaugeKg || 0).toLocaleString()} kg</th><th>{money(totals.collections)}</th><th>{money(totals.salesVariance)}</th><th>{totals.balancedShifts || 0} balanced</th><th>{totals.pendingManagerReview || 0} awaiting owner review</th></tr></tfoot>
+            </table>
+          </div>
+          <div className="card-heading company-attendant-accountability-heading"><div><h3>Attendant / cashier sales by branch</h3><p>Each attendant is identified by the cashier account assigned to the shift. Click into the branch shift ledger for full source transactions.</p></div></div>
+          {branches.map((branch) => <details className="company-attendant-branch" key={`attendants:${branch.stationId}`}>
+            <summary><b>{branch.branch}</b><span>{(branch.attendants || []).length} attendants · {money(branch.expectedSales)} approved sales</span></summary>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Attendant / cashier</th><th>Shifts</th><th>Meter sales</th><th>Collections</th><th>Difference</th><th>Cash variance</th><th>Meter review queue</th></tr></thead><tbody>
+              {(branch.attendants || []).map((attendant) => <tr key={attendant.userId || attendant.name}><td><b>{attendant.name}</b><small className="table-subline">{attendant.email || 'Account email unavailable'}</small></td><td>{attendant.shiftCount}</td><td>{money(attendant.expectedSales)}<small className="table-subline">{Number(attendant.gaugeLitres || 0).toLocaleString()} L · {Number(attendant.gaugeKg || 0).toLocaleString()} kg</small></td><td>{money(attendant.collections)}</td><td>{money(attendant.salesVariance)}</td><td>{money(attendant.cashVariance)}</td><td>{attendant.pendingMeterReadings ? `${attendant.pendingMeterReadings} pending manager review` : 'No pending readings'}{attendant.rejectedMeterReadings ? ` · ${attendant.rejectedMeterReadings} rejected` : ''}</td></tr>)}
+              {(branch.attendants || []).length === 0 && <tr><td colSpan={7}>No cashier shifts recorded for this branch on the selected date.</td></tr>}
+            </tbody></table></div>
+          </details>)}
+          <p className="report-footnote">A zero difference is labelled balanced only when a saved shift reconciliation exists. Open and unreconciled shifts remain provisional. Pending or rejected meter readings are visible as workflow status but excluded from approved sales totals. Meter volume is not the same as a physical tank dip; tank gauge balances remain in branch stock checks. These controls support transparency; they do not by themselves establish fraud.</p>
+        </>
+      )}
 
       {!report && loading ? (
         <p className="loading-line">Loading shift closure data…</p>
@@ -338,14 +418,13 @@ export default function CompanyDailyClosing() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Branch / shift</th>
+                <th>Branch / attendant / shift</th>
                 <th>Shift status</th>
-                <th>Expected sales</th>
-                <th>Collections</th>
-                <th>Sales variance</th>
+                <th>Approved meter sales</th>
+                <th>Net collections</th>
+                <th>Sales difference</th>
                 <th>Cash variance</th>
                 <th>Handover</th>
-                <th>Manager daily close</th>
               </tr>
             </thead>
 
@@ -365,7 +444,7 @@ export default function CompanyDailyClosing() {
                             {branch.status ?? ''}
                           </small>
                         </td>
-                        <td colSpan={7}>
+                        <td colSpan={6}>
                           No shifts opened on this date.
                         </td>
                       </tr>
@@ -373,13 +452,11 @@ export default function CompanyDailyClosing() {
                       shifts.map((shift) => {
                         const reconciliation = shift.reconciliation;
                         const closingState = shift.closingState ?? 'unknown';
-                        const submission = branch.dailyCloseSubmission;
-                        const submissionStatus = submission?.status;
-
                         return (
                           <tr key={shift.shiftId}>
                             <td>
                               <b>{branch.branch ?? 'Unnamed branch'}</b>
+                              <small className="table-subline">{shift.attendantName || shift.attendantEmail || 'Attendant account unavailable'}</small>
                               <small className="table-subline">
                                 {shift.shiftId
                                   ? `${shift.shiftId.slice(0, 8)} · `
@@ -406,93 +483,15 @@ export default function CompanyDailyClosing() {
                               </small>
                             </td>
 
-                            <td>
-                              {reconciliation
-                                ? money(reconciliation.expectedSales)
-                                : '—'}
-                            </td>
-
-                            <td>
-                              {reconciliation
-                                ? money(reconciliation.collections)
-                                : '—'}
-                            </td>
-
-                            <td>
-                              {reconciliation
-                                ? money(reconciliation.salesVariance)
-                                : '—'}
-                            </td>
-
-                            <td>
-                              {reconciliation
-                                ? money(reconciliation.cashVariance)
-                                : shift.shiftCashVariance == null
-                                  ? '—'
-                                  : money(shift.shiftCashVariance)}
-                            </td>
+                            <td>{money(shift.expectedSales)}<small className="table-subline">{Number(shift.gaugeLitres || 0).toLocaleString()} L · {Number(shift.gaugeKg || 0).toLocaleString()} kg</small></td>
+                            <td>{money(shift.collections)}</td>
+                            <td>{shift.salesVariance == null ? '—' : money(shift.salesVariance)}<small className="table-subline">{String(shift.balanceStatus || 'unverified').replaceAll('_', ' ')}</small></td>
+                            <td>{shift.cashVariance == null ? '—' : money(shift.cashVariance)}</td>
 
                             <td>
                               {reconciliation?.handoverNote || '—'}
                             </td>
 
-                            <td>
-                              {submission ? (
-                                <>
-                                  <span
-                                    className={`status-badge ${
-                                      submissionStatus === 'approved'
-                                        ? ''
-                                        : 'status-pending'
-                                    }`}
-                                  >
-                                    {submissionStatus ?? 'unknown'}
-                                  </span>
-
-                                  {submission.manager_note && (
-                                    <small className="table-subline">
-                                      {submission.manager_note}
-                                    </small>
-                                  )}
-
-                                  {submissionStatus === 'submitted' && (
-                                    <div className="tabs-row">
-                                      <button
-                                        type="button"
-                                        className="btn btn-primary"
-                                        disabled={Boolean(reviewBusy)}
-                                        onClick={() =>
-                                          void review(submission.id, true)
-                                        }
-                                      >
-                                        {reviewBusy === submission.id
-                                          ? 'Reviewing…'
-                                          : 'Approve'}
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline"
-                                        disabled={Boolean(reviewBusy)}
-                                        onClick={() =>
-                                          void review(submission.id, false)
-                                        }
-                                      >
-                                        Reject
-                                      </button>
-                                    </div>
-                                  )}
-
-                                  {submission.review_note && (
-                                    <small className="table-subline">
-                                      Review: {submission.review_note}
-                                    </small>
-                                  )}
-                                </>
-                              ) : (
-                                'Not submitted'
-                              )}
-                            </td>
                           </tr>
                         );
                       })
@@ -507,7 +506,7 @@ export default function CompanyDailyClosing() {
 
       {report?.note && (
         <p className="report-footnote">
-          {report.note} Access is restricted to the authenticated company owner.
+          {report.note} Access is restricted to an active company owner or director.
         </p>
       )}
     </section>

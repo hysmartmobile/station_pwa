@@ -34,6 +34,8 @@ export default function GroupEnterprisePage() {
   const [quotes,setQuotes]=useState([]);
   const [payments,setPayments]=useState([]);
   const [invoices,setInvoices]=useState([]);
+  const [commercialUpdatedAt,setCommercialUpdatedAt]=useState(null);
+  const [commercialSyncError,setCommercialSyncError]=useState('');
   const [linkRequests,setLinkRequests]=useState([]);
   const [invitations,setInvitations]=useState([]);
   const [memberForm,setMemberForm]=useState({email:'',role:'GROUP_EXECUTIVE',companyScopeIds:[]});
@@ -52,7 +54,7 @@ export default function GroupEnterprisePage() {
         apiRequest('/group-enterprise/company-link-requests',{token}),
         apiRequest('/group-enterprise/invitations',{token}),
       ]);
-      setGroups(mine.groups||[]);setRequests(commercial.requests||[]);setQuotes(commercial.quotes||[]);setPayments(commercial.payments||[]);setInvoices(commercial.invoices||[]);setLinkRequests(links.requests||[]);setInvitations(invites.invitations||[]);
+      setGroups(mine.groups||[]);setRequests(commercial.requests||[]);setQuotes(commercial.quotes||[]);setPayments(commercial.payments||[]);setInvoices(commercial.invoices||[]);setCommercialUpdatedAt(new Date());setCommercialSyncError('');setLinkRequests(links.requests||[]);setInvitations(invites.invitations||[]);
       const first=(mine.groups||[]).find(x=>x.group_id===selectedGroupId)||(mine.groups||[])[0];
       if(first?.group_id&&first.group_id!==selectedGroupId)setSelectedGroupId(first.group_id);
       if(first?.group_id){const alertFrom=new Date(`${reportDate}T00:00:00.000Z`);alertFrom.setUTCDate(alertFrom.getUTCDate()-29);const fromDate=alertFrom.toISOString().slice(0,10);const [data,report,delivery,tower,alerts,equipment,policy]=await Promise.all([apiRequest(`/group-enterprise/${first.group_id}/overview`,{token}),apiRequest(`/group-enterprise/${first.group_id}/reports?period=${reportPeriod}&date=${reportDate}`,{token}),apiRequest(`/group-enterprise/${first.group_id}/deployment`,{token}),apiRequest(`/group-enterprise/${first.group_id}/control-tower?period=${reportPeriod}&date=${reportDate}`,{token}),apiRequest(`/group-enterprise/${first.group_id}/alerts?from=${fromDate}&to=${reportDate}&severity=${alertSeverity}&status=${alertStatus}`,{token}),apiRequest(`/group-enterprise/${first.group_id}/equipment-performance?from=${fromDate}&to=${reportDate}`,{token}),apiRequest(`/group-enterprise/${first.group_id}/alert-policy`,{token})]);setOverview(data);setGroupReport(report);setDeployment(delivery.deployment||null);setControlTower(tower);setGroupAlerts(alerts);setEquipmentPerformance(equipment);setGroupAlertPolicy(policy);setPolicyForm({enabled:policy.policy.enabled,minimumSeverity:policy.policy.minimum_severity,notifyInApp:policy.policy.notify_in_app,escalationDelaysMinutes:policy.policy.escalation_delays_minutes});}
@@ -61,7 +63,39 @@ export default function GroupEnterprisePage() {
     finally{setLoading(false);}
   },[token,reportPeriod,reportDate,selectedGroupId,alertSeverity,alertStatus]);
   useEffect(()=>{load();},[load]);
-  useEffect(()=>{if(!token)return;const params=new URLSearchParams(window.location.search);const reference=params.get('reference')||params.get('trxref');if(!reference)return;let alive=true;apiRequest('/group-enterprise/payments/paystack/verify',{token,method:'POST',body:{reference}}).then(()=>{if(alive){setMessage('Paystack confirmed the transaction. HySmart Platform Admin must still review and activate the Group Enterprise subscription.');load();}}).catch(e=>{if(alive)setError(e.message);}).finally(()=>{if(alive){params.delete('reference');params.delete('trxref');const query=params.toString();window.history.replaceState({},'',`${window.location.pathname}${query?`?${query}`:''}`);}});return()=>{alive=false;};},[token,load]);
+
+  // Payment review happens in the separate HySmart Platform Admin workspace.
+  // Refresh only the commercial records in the background so an already-open
+  // parent-group owner/billing dashboard reflects verification and invoice
+  // settlement without forcing a full operational dashboard reload.
+  const refreshCommercial=useCallback(async()=>{
+    if(!token||document.visibilityState==='hidden')return;
+    try{
+      const commercial=await apiRequest('/group-enterprise/requests',{token});
+      setRequests(commercial.requests||[]);
+      setQuotes(commercial.quotes||[]);
+      setPayments(commercial.payments||[]);
+      setInvoices(commercial.invoices||[]);
+      setCommercialUpdatedAt(new Date());
+      setCommercialSyncError('');
+    }catch(e){
+      setCommercialSyncError(e.message||'Payment status could not be refreshed.');
+    }
+  },[token]);
+
+  useEffect(()=>{
+    if(!token)return undefined;
+    const refreshWhenVisible=()=>{if(document.visibilityState==='visible')refreshCommercial();};
+    const timer=window.setInterval(refreshWhenVisible,15000);
+    window.addEventListener('focus',refreshWhenVisible);
+    document.addEventListener('visibilitychange',refreshWhenVisible);
+    return()=>{
+      window.clearInterval(timer);
+      window.removeEventListener('focus',refreshWhenVisible);
+      document.removeEventListener('visibilitychange',refreshWhenVisible);
+    };
+  },[token,refreshCommercial]);
+  useEffect(()=>{if(!token)return;const params=new URLSearchParams(window.location.search);const reference=params.get('reference')||params.get('trxref');if(!reference)return;let alive=true;apiRequest('/group-enterprise/payments/paystack/verify',{token,method:'POST',body:{reference}}).then(result=>{if(alive){setMessage(result?.alreadyProcessed?'This Paystack payment was already verified. Group Enterprise activation remains a separate Platform Admin step.':'Paystack confirmed the transaction. HySmart Platform Admin must still review and activate the Group Enterprise subscription.');load();}}).catch(e=>{if(alive)setError(e.message);}).finally(()=>{if(alive){params.delete('reference');params.delete('trxref');const query=params.toString();window.history.replaceState({},'',`${window.location.pathname}${query?`?${query}`:''}`);}});return()=>{alive=false;};},[token,load]);
 
   async function submitRequest(e){e.preventDefault();setBusy(true);setError('');setMessage('');try{
     await apiRequest('/group-enterprise/requests',{token,method:'POST',body:{groupName:form.groupName,legalName:form.legalName||undefined,requestedCompanyCount:Number(form.requestedCompanyCount),requestedStationCount:Number(form.requestedStationCount),requirements:form.requirements||undefined,customerNote:form.customerNote||undefined}});
@@ -89,8 +123,8 @@ export default function GroupEnterprisePage() {
   if(loading)return <main className="page-content"><div className="loading-screen">Loading Group Enterprise workspace…</div></main>;
 
   return <main className="page-content group-enterprise-page">
-    <div className="page-heading"><div><span className="eyebrow">HYSMART STATION · ADDITIONAL ENTERPRISE OFFERING</span><h1>Group Enterprise</h1><p>Manage multiple legally separate petroleum companies through a parent group workspace, with company consent and negotiated capacity.</p>{groups.length>1&&<label className="group-enterprise-group-picker">Group workspace<select value={selectedGroupId} onChange={e=>setSelectedGroupId(e.target.value)}>{groups.map(g=><option key={g.group_id} value={g.group_id}>{g.petroleum_groups?.name||g.group_id}</option>)}</select></label>}</div><button className="btn btn-secondary" type="button" onClick={load} disabled={busy}><RefreshCw size={16}/> Refresh</button></div>
-    {error&&<Notice type="error">{error}</Notice>}{message&&<Notice type="success">{message}</Notice>}
+    <div className="page-heading"><div><span className="eyebrow">HYSMART STATION · ADDITIONAL ENTERPRISE OFFERING</span><h1>Group Enterprise</h1><p>Manage multiple legally separate petroleum companies through a parent group workspace, with company consent and negotiated capacity.</p>{groups.length>1&&<label className="group-enterprise-group-picker">Group workspace<select value={selectedGroupId} onChange={e=>setSelectedGroupId(e.target.value)}>{groups.map(g=><option key={g.group_id} value={g.group_id}>{g.petroleum_groups?.name||g.group_id}</option>)}</select></label>}</div><div className="group-enterprise-refresh-tools"><small>{commercialUpdatedAt?`Payment status updated ${commercialUpdatedAt.toLocaleTimeString()}`:'Checking payment status…'} · Auto-refresh every 15 seconds</small><button className="btn btn-secondary" type="button" onClick={()=>{load();refreshCommercial();}} disabled={busy}><RefreshCw size={16}/> Refresh</button></div></div>
+    {error&&<Notice type="error">{error}</Notice>}{message&&<Notice type="success">{message}</Notice>}{commercialSyncError&&<Notice type="warning">{commercialSyncError} Use Refresh to retry.</Notice>}
     <section className="group-enterprise-principles">
       <div><ShieldCheck size={20}/><b>Separate company workspaces</b><span>Each company keeps its own users, records, currency, stations and approvals.</span></div>
       <div><Network size={20}/><b>Scoped group access</b><span>Group executives see only companies assigned to their scope.</span></div>
@@ -145,10 +179,10 @@ export default function GroupEnterprisePage() {
     </section>}
 
     <section className="content-card"><h2>Your requests and quotations</h2>{requests.length===0&&<p>No Group Enterprise requests submitted yet.</p>}{requests.map(r=><article className="group-enterprise-row" key={r.id}><div><b>{r.group_name}</b><span>{r.requested_company_count} companies · {r.requested_station_count} stations · {r.status.replaceAll('_',' ')}</span>{r.admin_note&&<small>HySmart response: {r.admin_note}</small>}</div><div><small>Submitted {date(r.created_at)}</small>{r.status==='needs_information'&&<button className="btn btn-secondary" disabled={busy} onClick={()=>setWorkflowForm({type:'request-response',requestId:r.id,details:''})}>Provide requested information</button>}</div></article>)}
-      {quotes.map(q=><article className="group-enterprise-quote" key={q.id}><div className="section-heading"><div><b>{q.quote_reference}</b><span> · {q.status.replaceAll('_',' ')}</span><p>{money(q.amount_naira)} / {q.billing_period_months} month(s) · {q.company_limit} companies · {q.station_limit} stations</p><small>Invoice payer: Parent Group · One consolidated invoice covers all contracted subsidiaries and stations.</small></div></div><p>{q.scope}</p>{q.payment_instructions&&<p><b>Payment instructions:</b> {q.payment_instructions}</p>}{q.onboarding_terms&&<p><b>Onboarding:</b> {q.onboarding_terms}</p>}{q.support_terms&&<p><b>Support:</b> {q.support_terms}</p>}{q.renewal_terms&&<p><b>Renewal:</b> {q.renewal_terms}</p>}<small>Expires {date(q.expires_at)} · Methods: {(q.accepted_payment_methods||[]).join(', ')}</small>{invoices.filter(i=>i.quote_id===q.id).map(i=><div className="group-enterprise-billing-policy" key={i.id}><b>Consolidated invoice: {i.invoice_number} · {i.status.toUpperCase()}</b><span>Bill to: {i.payer_name} (Parent Group) · {i.currency} {Number(i.amount_naira).toLocaleString('en-NG')} · Due {date(i.due_at)}</span><span>{i.description}</span></div>)}
+      {quotes.map(q=><article className="group-enterprise-quote" key={q.id}><div className="section-heading"><div><b>{q.quote_reference}</b><span> · {q.status.replaceAll('_',' ')}</span><p>{money(q.amount_naira)} / {q.billing_period_months} month(s) · {q.company_limit} companies · {q.station_limit} stations</p><small>Invoice payer: Parent Group · One consolidated invoice covers all contracted subsidiaries and stations.</small></div></div><p>{q.scope}</p>{q.payment_instructions&&<p><b>Payment instructions:</b> {q.payment_instructions}</p>}{q.onboarding_terms&&<p><b>Onboarding:</b> {q.onboarding_terms}</p>}{q.support_terms&&<p><b>Support:</b> {q.support_terms}</p>}{q.renewal_terms&&<p><b>Renewal:</b> {q.renewal_terms}</p>}<small>Expires {date(q.expires_at)} · Methods: {(q.accepted_payment_methods||[]).join(', ')}</small>{invoices.filter(i=>i.quote_id===q.id).map(i=><div className="group-enterprise-billing-policy" key={i.id}><b>Consolidated invoice: {i.invoice_number} · {i.status.toUpperCase()}</b><span>Bill to: {i.payer_name} (Parent Group) · {i.currency} {Number(i.amount_naira).toLocaleString('en-NG')} · Due {date(i.due_at)}{i.status==='paid'&&i.paid_at?` · Paid ${new Date(i.paid_at).toLocaleString()}`:''}</span><span>{i.description}</span></div>)}
         {q.status==='sent'&&new Date(q.expires_at).getTime()>Date.now()&&<div className="group-enterprise-actions"><button className="btn btn-primary" disabled={busy} onClick={()=>setWorkflowForm({type:'quote-response',quoteId:q.id,response:'accepted',note:''})}><CheckCircle2 size={15}/> Accept quote</button><button className="btn btn-secondary" disabled={busy} onClick={()=>setWorkflowForm({type:'quote-response',quoteId:q.id,response:'revision_requested',note:''})}>Request revision</button><button className="btn btn-secondary" disabled={busy} onClick={()=>setWorkflowForm({type:'quote-response',quoteId:q.id,response:'declined',note:''})}>Decline</button></div>}
         {q.status==='sent'&&new Date(q.expires_at).getTime()<=Date.now()&&<Notice type="warning">This quotation has expired. Contact HySmart Platform Admin for a revised quotation.</Notice>}{q.status==='accepted'&&<div className="group-enterprise-actions">{(q.accepted_payment_methods||[]).includes('bank_transfer')&&<button className="btn btn-primary" disabled={busy} onClick={()=>setWorkflowForm({type:'bank-transfer',quote:q,reference:'',paidAt:new Date().toISOString().slice(0,16)})}>Submit bank transfer details</button>}{(q.accepted_payment_methods||[]).includes('paystack')&&<button className="btn btn-primary" disabled={busy} onClick={()=>setWorkflowForm({type:'paystack',quote:q,email:''})}>Pay with Paystack</button>}{(q.accepted_payment_methods||[]).includes('payment_proof')&&<label className="group-enterprise-upload">Upload payment evidence<input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" disabled={busy} onChange={e=>setWorkflowForm({type:'payment-proof',quote:q,file:e.target.files?.[0]||null,paidAt:new Date().toISOString().slice(0,16)})}/></label>}</div>}
-        {payments.filter(p=>p.quote_id===q.id).map(p=><small key={p.id}>Payment: {p.payment_method} · {p.status}{p.rejection_reason?` · ${p.rejection_reason}`:''}</small>)}
+        {payments.filter(p=>p.quote_id===q.id).map(p=><div className="group-enterprise-payment-status" key={p.id}><span>Payment: {p.payment_method.replaceAll('_',' ')} · <b className={`status-pill ${p.status==='verified'?'status-success':p.status==='rejected'?'status-danger':'status-pending'}`}>{p.status.replaceAll('_',' ')}</b></span>{(p.payment_reference||p.paystack_reference)&&<small>Payment reference: {p.payment_reference||p.paystack_reference}</small>}{p.status==='verified'&&<small>Payment approved by HySmart{p.reviewed_at?` · ${new Date(p.reviewed_at).toLocaleString()}`:''}. Your consolidated invoice status has been refreshed.</small>}{p.status==='submitted'&&<small>Payment received and awaiting HySmart verification. This dashboard checks for updates automatically.</small>}{p.status==='pending'&&<small>Awaiting payment-provider confirmation. This dashboard checks for updates automatically.</small>}{p.rejection_reason&&<small>Review note: {p.rejection_reason}</small>}</div>)}
       </article>)}
     </section>
     <p className="group-enterprise-footnote"><Link to="/billing">View existing company plans and subscriptions</Link>. Group Enterprise is additional to—not a replacement for—Starter, Multi-Branch or single-company Enterprise.</p>
