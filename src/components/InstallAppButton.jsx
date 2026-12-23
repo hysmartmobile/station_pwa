@@ -1,20 +1,43 @@
 import { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
 
+function detectPlatform() {
+  const ua = window.navigator.userAgent || '';
+  const platform = window.navigator.platform || '';
+
+  const ios =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+
+  if (ios) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+
+  if (/Macintosh|Mac OS X/i.test(ua) || /^Mac/i.test(platform)) {
+    return 'mac';
+  }
+
+  if (/Windows/i.test(ua) || /^Win/i.test(platform)) return 'windows';
+  if (/Linux|CrOS/i.test(ua) || /^Linux/i.test(platform)) return 'desktop';
+
+  return 'desktop';
+}
+
+function isStandalone() {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
 export default function InstallAppButton() {
   const [installEvent, setInstallEvent] = useState(null);
   const [installed, setInstalled] = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [installPlatform, setInstallPlatform] = useState('');
+  const [installPlatform, setInstallPlatform] = useState('desktop');
 
   useEffect(() => {
-    const ua = window.navigator.userAgent || '';
-    const ios =
-      /iPad|iPhone|iPod/.test(ua) ||
-      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
-    const android = /Android/i.test(ua);
-
-    setInstallPlatform(ios ? 'ios' : android ? 'android' : '');
+    setInstallPlatform(detectPlatform());
+    setInstalled(isStandalone());
 
     const onBeforeInstall = (event) => {
       event.preventDefault();
@@ -27,23 +50,23 @@ export default function InstallAppButton() {
       setShowInstallHelp(false);
     };
 
+    const displayMode = window.matchMedia?.('(display-mode: standalone)');
+    const onDisplayModeChange = () => {
+      if (isStandalone()) onInstalled();
+    };
+
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
-
-    if (
-      window.matchMedia?.('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true
-    ) {
-      setInstalled(true);
-    }
+    displayMode?.addEventListener?.('change', onDisplayModeChange);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
+      displayMode?.removeEventListener?.('change', onDisplayModeChange);
     };
   }, []);
 
-  if (installed || (!installEvent && !installPlatform)) return null;
+  if (installed) return null;
 
   async function install() {
     if (!installEvent) {
@@ -51,18 +74,60 @@ export default function InstallAppButton() {
       return;
     }
 
+    const promptEvent = installEvent;
+    setInstallEvent(null);
+
     try {
-      await installEvent.prompt();
-      const choice = await installEvent.userChoice;
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
 
       if (choice?.outcome === 'accepted') {
         setInstalled(true);
+        setShowInstallHelp(false);
       }
     } catch (error) {
       console.warn('HySmart installation prompt was not completed:', error);
-    } finally {
-      setInstallEvent(null);
+      setShowInstallHelp(true);
     }
+  }
+
+  function renderInstructions() {
+    if (installPlatform === 'ios') {
+      return (
+        <p>
+          Open HySmart Station in <b>Safari</b>. Tap <b>Share</b>, choose{' '}
+          <b>Add to Home Screen</b>, then confirm.
+        </p>
+      );
+    }
+
+    if (installPlatform === 'android') {
+      return (
+        <p>
+          In Chrome or a supported browser, open the <b>⋮</b> menu and choose{' '}
+          <b>Install app</b> or <b>Add to Home screen</b>. Follow the
+          confirmation steps.
+        </p>
+      );
+    }
+
+    if (installPlatform === 'mac') {
+      return (
+        <p>
+          In Chrome or Edge, open the browser menu and choose <b>Install
+          HySmart Station</b>. In supported versions of Safari, use{' '}
+          <b>File → Add to Dock</b>.
+        </p>
+      );
+    }
+
+    return (
+      <p>
+        In Chrome or Edge, open the browser menu and choose <b>Install
+        HySmart Station</b> or <b>Install app</b>. If the option is not
+        available, update your browser and reload this page.
+      </p>
+    );
   }
 
   return (
@@ -89,20 +154,8 @@ export default function InstallAppButton() {
             <X size={15} />
           </button>
 
-          <strong>Add HySmart to your Home Screen</strong>
-
-          {installPlatform === 'ios' ? (
-            <p>
-              In Safari, tap <b>Share</b>, choose <b>Add to Home Screen</b>,
-              then confirm.
-            </p>
-          ) : (
-            <p>
-              Open your browser menu (usually <b>⋮</b>), choose <b>Install app</b>
-              or <b>Add to Home screen</b>, then follow the confirmation steps.
-              Menu options vary by browser.
-            </p>
-          )}
+          <strong>Install HySmart Station</strong>
+          {renderInstructions()}
         </div>
       )}
     </div>
