@@ -827,3 +827,94 @@ html[data-theme="dark"] .recovery-dashboard .status-pill{background:#1e3d2a;colo
   font-weight: 700 !important;
   line-height: 1.5;
 }
+
+/* PWA install button — separated from the Smart Coach launcher */
+.pwa-install-wrap {
+  position: fixed;
+  right: 22px;
+  bottom: 86px;
+  z-index: 1100;
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+
+.pwa-install-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 12px 17px;
+  border: 1px solid #c9e77a;
+  border-radius: 13px;
+  background: #173e30;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .01em;
+  box-shadow: 0 5px 18px #102a2038;
+  cursor: pointer;
+  transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+.pwa-install-button:hover {
+  background: #245b43;
+  transform: translateY(-2px);
+  box-shadow: 0 9px 24px #102a2045;
+}
+
+.pwa-install-button:active {
+  transform: translateY(0);
+}
+
+.pwa-install-help {
+  position: relative;
+  width: min(320px, calc(100vw - 32px));
+  padding: 17px 40px 16px 17px;
+  border: 1px solid var(--line, #dce5df);
+  border-radius: 15px;
+  background: var(--card, #fff);
+  color: var(--text, #20342c);
+  box-shadow: 0 14px 38px #102a2030;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.pwa-install-help strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.pwa-install-help p {
+  margin: 0;
+  color: var(--muted, #77847d);
+}
+
+.pwa-help-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--soft, #eef3ee);
+  color: var(--text, #20342c);
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .pwa-install-wrap {
+    right: 13px;
+    bottom: 80px;
+  }
+
+  .pwa-install-button {
+    min-height: 42px;
+    padding: 11px 14px;
+  }
+}
