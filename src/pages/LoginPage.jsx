@@ -1,10 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, Link, useLocation } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, TriangleAlert, Mail } from 'lucide-react';
 import Brand from '../components/Brand';
 import Notice from '../components/Notice';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
+import { apiRequest } from '../lib/api';
+
+/**
+ * Route an authenticated account to the correct starting workspace.
+ * Creator access is verified by the backend using the signed-in Supabase
+ * user ID; the email address alone never grants administrator access.
+ */
+function AuthenticatedLanding({ session, location }) {
+  const [destination, setDestination] = useState(null);
+  const fallback = location.state?.from?.pathname || '/';
+
+  useEffect(() => {
+    let alive = true;
+    if (!session?.access_token) {
+      setDestination('/login');
+      return () => { alive = false; };
+    }
+
+    setDestination(null);
+    apiRequest('/creator/access', { token: session.access_token })
+      .then((result) => {
+        if (!alive) return;
+        setDestination(result?.isCreatorAdmin === true ? '/creator' : fallback);
+      })
+      .catch(() => {
+        if (alive) setDestination(fallback);
+      });
+
+    return () => { alive = false; };
+  }, [session?.access_token, fallback]);
+
+  if (destination) return <Navigate to={destination} replace />;
+  return <main className="loading-screen" role="status">
+    Verifying your account and preparing your workspace…
+  </main>;
+}
+
 
 export default function LoginPage() {
   const { session, configured } = useAuth();
@@ -16,7 +53,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState(location.state?.passwordChanged ? 'Your password has been changed. Sign in with your new password.' : '');
-  if (session && mode !== 'reset-request') return <Navigate to="/" replace />;
+  if (session && mode !== 'reset-request') return <AuthenticatedLanding session={session} location={location} />;
 
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError(''); setInfo('');
@@ -32,10 +69,22 @@ export default function LoginPage() {
       if (mode === 'login') {
         const { error: loginError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (loginError) throw loginError;
-        nav('/');
+        // AuthContext observes the new Supabase session; AuthenticatedLanding
+        // then asks the backend whether this account is a Creator Admin.
       } else {
-        const { data, error: signupError } = await supabase.auth.signUp({ email: email.trim(), password });
-        if (signupError) throw signupError;
+        const { data, error: signupError } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
+        if (signupError) {
+          if (/already registered|already exists|user exists/i.test(signupError.message || '')) {
+            throw new Error('This email address already exists. Please sign in instead of creating another account.');
+          }
+          throw signupError;
+        }
+        // Supabase may intentionally return an empty identities array for an existing
+        // email when email-enumeration protection is enabled. Detect that response
+        // without exposing account-existence through a separate public lookup API.
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          throw new Error('This email address already exists. Please sign in instead of creating another account.');
+        }
         if (data.session) nav('/');
         else setInfo('Account created. Confirm your email, then sign in.');
       }
