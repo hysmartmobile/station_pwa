@@ -1,7 +1,7 @@
 
 /**
  * HySmart Station — Production PWA Service Worker
- * Version: 2.45.27
+ * Version: 2.47.4
  *
  * Responsibilities:
  * - Precache the application shell and Vite entry assets.
@@ -21,7 +21,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'hysmart-static-';
-const CACHE_VERSION = 'v2.45.27';
+const CACHE_VERSION = 'v2.47.4';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const OPTIONAL_SHELL_ASSETS = [

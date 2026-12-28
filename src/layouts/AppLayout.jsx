@@ -91,9 +91,6 @@ const managerRoutes = new Set([
 const attendantRoutes = new Set([
   '/',
   '/attendance',
-  '/sales',
-  '/controls',
-  '/advanced-operations',
   '/accountability',
   '/support',
   '/account-security',
@@ -596,7 +593,9 @@ export default function AppLayout() {
       ];
     } else if (stationRole === 'ATTENDANT') {
       base = [
-        ...links.filter(([to]) => attendantRoutes.has(to)),
+        ...links.filter(([to]) => attendantRoutes.has(to)).map(([to, label, Icon]) =>
+          to === '/' ? [to, 'My workboard', Icon] : to === '/accountability' ? [to, 'Cash handovers', Icon] : [to, label, Icon]
+        ),
         ['/user-guide/attendant', 'Attendant user manual', BookOpen],
       ];
     } else {
@@ -724,6 +723,14 @@ export default function AppLayout() {
   }
 
   if (isOwner && location.pathname === '/attendance') {
+    return <Navigate to="/" replace />;
+  }
+
+  if (
+    stationRole === 'ATTENDANT' &&
+    !attendantRoutes.has(location.pathname) &&
+    location.pathname !== '/user-guide/attendant'
+  ) {
     return <Navigate to="/" replace />;
   }
 

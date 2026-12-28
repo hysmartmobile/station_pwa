@@ -70,7 +70,15 @@ export default function InvitePage() {
           email: cleanEmail, password,
           options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/invite?token=${encodeURIComponent(token)}` }
         });
-        if (authError) throw authError;
+        if (authError) {
+          if (/already registered|already exists|user exists/i.test(authError.message || '')) {
+            throw new Error('This email address already exists: it has already been used to register a HySmart account. Please switch to Sign in and access your existing workspace.');
+          }
+          throw authError;
+        }
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          throw new Error('This email address already exists: it has already been used to register a HySmart account. Please switch to Sign in and access your existing workspace.');
+        }
         if (data.session?.access_token) await accept(data.session.access_token);
         else setInfo(`Account created. Check ${cleanEmail} for the confirmation email. After confirming, return through this invitation link to finish joining ${preview.stationName}.`);
       } else {

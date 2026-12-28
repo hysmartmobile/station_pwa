@@ -918,3 +918,124 @@ html[data-theme="dark"] .recovery-dashboard .status-pill{background:#1e3d2a;colo
     padding: 11px 14px;
   }
 }
+
+/* Attendant fuel-type selector: clear Petrol, Diesel and LPG work areas. */
+.attendant-fuel-tabs{display:flex;flex-wrap:wrap;gap:.55rem;margin:1rem 0 .65rem}
+.attendant-fuel-tabs .btn{min-width:108px;justify-content:center}
+@media(max-width:520px){.attendant-fuel-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}.attendant-fuel-tabs .btn{min-width:0;padding-inline:.45rem}}
+
+/* Clear pump-first, nozzle-second attendant selection. */
+.attendant-pump-select,.attendant-nozzle-picker{display:grid;gap:.5rem;margin:.35rem 0 1rem}
+.attendant-pump-select>label,.attendant-nozzle-picker>label{font-weight:700;color:var(--text,#20342c)}
+.attendant-pump-select>small,.attendant-selection-hint{color:var(--muted,#68766f);font-size:.84rem;margin:0}
+
+/* Branch Manager task centre: one obvious inbox, short labels and clear next actions. */
+.manager-task-centre{display:grid;gap:16px;margin:18px 0 24px}.manager-task-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.manager-task-heading h2{font:800 21px Manrope,sans-serif;margin:4px 0 6px;color:var(--forest)}.manager-task-heading p{margin:0;color:var(--muted);max-width:720px;line-height:1.55;font-size:13px}.manager-task-heading .eyebrow{font-size:10px;letter-spacing:.12em;font-weight:800;color:var(--forest2)}.manager-task-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.manager-task-summary article{background:var(--surface,#fff);border:1px solid var(--line);border-radius:13px;padding:14px;display:grid;gap:5px;min-width:0}.manager-task-summary article span{font-size:11px;color:var(--muted);font-weight:700}.manager-task-summary article strong{font-size:25px;line-height:1.15;color:var(--forest);font-variant-numeric:tabular-nums}.manager-task-summary article small{font-size:10px;color:var(--muted);line-height:1.35}.manager-task-list{display:grid;gap:9px}.manager-task-link{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--surface,#fff);color:var(--forest);text-decoration:none;transition:border-color .15s,transform .15s}.manager-task-link:hover{border-color:var(--forest2);transform:translateY(-1px)}.manager-task-link>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0}.manager-task-link b{font-size:13px}.manager-task-link small{font-size:11px;line-height:1.4;color:var(--muted)}.manager-task-link>strong{min-width:28px;text-align:center;border-radius:999px;background:var(--surface-muted,#f2f5f3);padding:5px 8px;font-size:12px}.manager-task-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:var(--surface-muted,#f2f5f3);color:var(--forest2);flex:none}.manager-task-link-primary{border-color:color-mix(in srgb,var(--forest2) 38%,var(--line));background:color-mix(in srgb,var(--forest2) 5%,var(--surface,#fff))}.manager-secondary-links{display:flex;flex-wrap:wrap;gap:10px 18px;padding:4px 2px}.manager-secondary-links a{font-size:12px;font-weight:700;color:var(--forest2);text-decoration:none}.manager-task-centre .content-card{margin:0}.manager-task-centre .notice{display:flex;align-items:flex-start;gap:8px}
+@media(max-width:760px){.manager-task-heading{flex-direction:column}.manager-task-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.manager-task-link{align-items:flex-start}.manager-task-link>svg:last-child{margin-top:10px}.manager-task-link small{max-width:44ch}}
+.manager-sales-review-count{display:block;margin-top:5px;color:var(--forest2);font-size:10px;font-weight:800}.manager-sales-review-list{display:grid;gap:12px}.manager-sales-review-card{border:1px solid var(--line);border-radius:12px;padding:15px;background:var(--card)}.manager-sales-review-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.manager-sales-review-head h3{margin:0 0 4px;font:800 13px Manrope,sans-serif;color:var(--forest)}.manager-sales-review-head small{font-size:10px;color:var(--muted)}.manager-sales-review-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}.manager-sales-review-metrics>div,.manager-sales-payment-grid>div{display:grid;gap:5px;min-width:0}.manager-sales-review-metrics span,.manager-sales-payment-grid span{font-size:10px;color:var(--muted)}.manager-sales-review-metrics strong,.manager-sales-payment-grid strong{font-size:12px;color:var(--forest);overflow-wrap:anywhere}.manager-sales-variance{color:#a34b24!important}.manager-sales-payment-details{border-top:1px solid var(--line);padding-top:10px}.manager-sales-payment-details summary{font-size:11px;font-weight:800;color:var(--forest2);cursor:pointer}.manager-sales-payment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 2px 2px}.manager-sales-payment-grid small{font-size:10px;line-height:1.4;color:var(--muted)}.manager-sales-review-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.manager-sales-review-actions .btn{min-width:130px}@media(max-width:650px){.manager-sales-review-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.manager-sales-payment-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.manager-sales-review-actions{flex-direction:column-reverse}.manager-sales-review-actions .btn{width:100%}.manager-sales-review-head{flex-direction:column}}
+
+/* v2.47.5-manager-dashboard-contrast
+   High-contrast manager workspace, matching notification-centre readability. */
+
+/* Heading sits on the dark dashboard background. */
+.manager-task-heading h2 {
+  color: #f8fafc !important;
+}
+.manager-task-heading .eyebrow {
+  color: #c7f08a !important;
+  font-weight: 800;
+}
+.manager-task-heading p {
+  color: #e5e7eb !important;
+}
+
+/* White summary cards with readable labels and values. */
+.manager-task-summary article {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #111827 !important;
+}
+.manager-task-summary article span,
+.manager-task-summary article small {
+  color: #374151 !important;
+}
+.manager-task-summary article strong {
+  color: #166534 !important;
+  font-weight: 800;
+}
+
+/* Main manager task cards. */
+.manager-task-link,
+.manager-task-link:visited {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+.manager-task-link b {
+  color: #111827 !important;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.manager-task-link small {
+  color: #374151 !important;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+.manager-task-link > strong {
+  background: #e5e7eb !important;
+  color: #111827 !important;
+  font-weight: 800;
+}
+.manager-task-icon {
+  background: #ecfdf5 !important;
+  color: #166534 !important;
+}
+
+/* Daily close is the main final action, with clear contrast. */
+.manager-task-link.manager-task-link-primary {
+  background: #f0fdf4 !important;
+  border-color: #86b99a !important;
+}
+.manager-task-link.manager-task-link-primary b {
+  color: #14532d !important;
+}
+.manager-task-link.manager-task-link-primary small {
+  color: #374151 !important;
+}
+
+/* Hover and keyboard navigation remain obvious. */
+.manager-task-link:hover {
+  background: #f8fafc !important;
+  border-color: #166534 !important;
+}
+.manager-task-link:focus-visible,
+.manager-task-heading button:focus-visible {
+  outline: 3px solid #65a30d !important;
+  outline-offset: 3px;
+}
+.manager-task-heading .btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-color: #cbd5e1 !important;
+  font-weight: 800;
+}
+
+/* Secondary navigation must remain readable on the dark page. */
+.manager-secondary-links a {
+  color: #d9f99d !important;
+  font-weight: 700;
+}
+.manager-task-centre .report-footnote {
+  color: #e5e7eb !important;
+}
+
+@media (max-width: 760px) {
+  .manager-task-link b {
+    font-size: 13px;
+  }
+  .manager-task-link small {
+    font-size: 12px;
+  }
+}
