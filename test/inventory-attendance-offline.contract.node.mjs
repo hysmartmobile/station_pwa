@@ -33,7 +33,7 @@ test('attendance snapshot is read-only and never queues clock or approval action
 
 test('service worker continues to avoid caching private business API responses', async () => {
   const source = await read('../public/sw.js');
-  assert.match(source, /CACHE_VERSION = 'v2\.45\.27'/);
+  assert.match(source, /CACHE_VERSION = 'v2\.47\.4'/);
   assert.match(source, /function isPrivateOrApiPath/);
   assert.match(source, /privatePrefixes/);
 });
