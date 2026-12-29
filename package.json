@@ -1,6 +1,6 @@
 {
   "name": "hysmart-station-frontend",
-  "version": "2.47.4",
+  "version": "2.47.10",
   "private": true,
   "type": "module",
   "scripts": {

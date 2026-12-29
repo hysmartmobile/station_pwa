@@ -4,6 +4,7 @@ import SectionHeader from '../components/SectionHeader';
 import Notice from '../components/Notice';
 import EmptyState from '../components/EmptyState';
 import { useAuth } from '../features/auth/AuthContext';
+import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
 import { supabase } from '../lib/supabase';
 
@@ -19,6 +20,7 @@ const dateLabel = value => value ? new Date(value).toLocaleString() : '—';
 
 export default function ManagementQueriesPage() {
   const { session } = useAuth();
+  const [searchParams] = useSearchParams();
   const token = session?.access_token;
   const [profile, setProfile] = useState(null);
   const [queries, setQueries] = useState([]);
@@ -29,9 +31,9 @@ export default function ManagementQueriesPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [selectedBranch, setSelectedBranch] = useState('');
-  const [subject, setSubject] = useState('');
-  const [requestDetails, setRequestDetails] = useState('');
+  const [selectedBranch, setSelectedBranch] = useState(() => searchParams.get('stationId') || '');
+  const [subject, setSubject] = useState(() => searchParams.get('subject') || '');
+  const [requestDetails, setRequestDetails] = useState(() => searchParams.get('details') || '');
   const [creating, setCreating] = useState(false);
   const [responseMessage, setResponseMessage] = useState('');
   const [responseFiles, setResponseFiles] = useState([]);

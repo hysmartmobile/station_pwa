@@ -1039,3 +1039,478 @@ html[data-theme="dark"] .recovery-dashboard .status-pill{background:#1e3d2a;colo
     font-size: 12px;
   }
 }
+
+
+/* Owner/Director overview: keep the first screen focused on company results, branches and decisions. */
+.owner-dashboard-guidance{margin:14px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
+.owner-advanced-workspace{margin:22px 0 4px;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);overflow:hidden}
+.owner-advanced-workspace>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;cursor:pointer;list-style:none}
+.owner-advanced-workspace>summary::-webkit-details-marker{display:none}
+.owner-advanced-workspace>summary::after{content:'+';display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;font-size:20px;color:var(--muted)}
+.owner-advanced-workspace[open]>summary::after{content:'−'}
+.owner-advanced-workspace>summary>span:first-child{display:grid;gap:4px;min-width:0}
+.owner-advanced-workspace>summary b{font-size:14px;color:inherit}
+.owner-advanced-workspace>summary small{font-size:11px;line-height:1.5;color:var(--muted)}
+.owner-advanced-toggle{margin-left:auto;font-size:11px;font-weight:700;color:var(--forest2)}
+.owner-advanced-content{padding:0 14px 14px;border-top:1px solid var(--line)}
+.owner-advanced-content>.content-card:first-child{margin-top:14px}
+.owner-advanced-content>.content-card{margin-top:14px}
+@media(max-width:640px){.owner-advanced-workspace>summary{padding:14px}.owner-advanced-toggle{display:none}.owner-advanced-content{padding:0 9px 10px}}
+
+
+.sidebar-more-tools{flex:0 0 auto;margin-top:7px;border-top:1px solid #294638;padding-top:8px}
+.sidebar-more-tools>summary{display:flex;align-items:center;gap:12px;padding:12px;border-radius:9px;color:#aec4b7;font-size:12px;font-weight:700;cursor:pointer;list-style:none}
+.sidebar-more-tools>summary::-webkit-details-marker{display:none}
+.sidebar-more-tools>summary:hover,.sidebar-more-tools[open]>summary{background:#1a392a;color:#fff}
+.sidebar-more-tools[open]>summary{margin-bottom:5px}
+.sidebar-more-tools>a{margin-left:10px;padding:10px 12px;font-size:11px}
+.sidebar-more-tools>a.active:before{margin-left:-12px;margin-right:9px}
+
+/* Leadership financial account entry: clear period-based navigation without exposing branch task controls. */
+.owner-financial-accounts-entry{margin-top:16px}
+.owner-financial-period-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.owner-financial-period-link{display:grid;gap:7px;padding:15px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:inherit;background:var(--surface,#fff);transition:border-color .15s ease,transform .15s ease}
+.owner-financial-period-link:hover{border-color:var(--forest2);transform:translateY(-1px)}
+.owner-financial-period-link b{font-size:13px;color:var(--forest2)}
+.owner-financial-period-link span{font-size:11px;line-height:1.55;color:var(--muted)}
+.financial-accounting-basis ul{margin:8px 0 12px;padding-left:20px;display:grid;gap:7px}
+.financial-accounting-basis li{font-size:12px;line-height:1.55;color:var(--text,#24332b)}
+@media(max-width:760px){.owner-financial-period-links{grid-template-columns:1fr}.owner-financial-period-link{padding:13px}}
+
+/* Company-wide tank accountability: evidence-first, responsive leadership view. */
+.company-tank-accountability { scroll-margin-top: 1rem; }
+.tank-accountability-counts { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); margin: 1rem 0; }
+.tank-accountability-branch { border-top: 1px solid var(--border, #d9e0e8); padding-top: 1rem; margin-top: 1rem; }
+.tank-accountability-branch-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+.tank-accountability-branch-heading h3 { margin: 0; }
+.tank-accountability-branch-heading small, .tank-accountability-branch-heading .text-btn { display: inline-flex; align-items: center; gap: .35rem; }
+.tank-gauge-review { border: 1px solid var(--border, #d9e0e8); border-radius: 12px; padding: 1rem; margin: .8rem 0; background: var(--surface, #fff); }
+.tank-gauge-review-heading { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.tank-gauge-review-heading > div { flex: 1; min-width: 180px; display: grid; gap: .2rem; }
+.tank-gauge-review-heading small { color: var(--muted, #667085); }
+.tank-gauge-review-values { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; margin: .85rem 0; }
+.tank-gauge-review-values span { display: grid; gap: .2rem; font-size: .84rem; }
+.tank-gauge-review > label { display: block; font-weight: 600; margin: .7rem 0 .35rem; }
+.tank-gauge-review > textarea { width: 100%; min-height: 64px; resize: vertical; }
+.tank-gauge-review-actions, .tank-accountability-links { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .75rem; }
+.tank-accountability-links { border-top: 1px solid var(--border, #d9e0e8); padding-top: .85rem; }
+@media (max-width: 680px) {
+  .tank-accountability-branch-heading { align-items: flex-start; flex-direction: column; }
+  .tank-gauge-review-actions .btn { flex: 1 1 100%; justify-content: center; }
+}
+
+
+/* First-class Owner/Director tank accountability entry and review queue. */
+.owner-tank-accountability-entry{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 10px;padding:12px 14px;border:1px solid var(--border,#d9e0e8);border-radius:12px;background:var(--surface,#fff)}
+.owner-tank-accountability-entry>span{font-size:12px;color:var(--muted,#667085)}
+.company-tank-accountability-compact{margin-top:8px}
+.tank-accountability-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 18px}
+.tank-accountability-totals>div{display:grid;gap:4px;padding:12px;border:1px solid var(--border,#d9e0e8);border-radius:10px;background:var(--surface,#fff)}
+.tank-accountability-totals small,.tank-accountability-totals span{font-size:11px;color:var(--muted,#667085)}
+.tank-accountability-totals b{font-size:20px;color:var(--text,#24332b)}
+.tank-accountability-subheading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:14px 0 8px}
+.tank-accountability-subheading h3{margin:0 0 4px}
+.tank-accountability-subheading p{margin:0;color:var(--muted,#667085);font-size:12px}
+.tank-gauge-review-queue{padding:12px;border:1px solid var(--border,#d9e0e8);border-radius:12px;margin:12px 0 18px;background:var(--surface-soft,#f8fafb)}
+.tank-gauge-review-queue>.tank-gauge-review{background:var(--surface,#fff)}
+@media(max-width:680px){.tank-accountability-totals{grid-template-columns:1fr}.owner-tank-accountability-entry{align-items:flex-start;flex-direction:column}.owner-tank-accountability-entry .btn{width:100%;justify-content:center}}
+
+.tank-manager-query-summary{margin:16px 0;padding:12px;border:1px solid var(--border,#d9e0e8);border-radius:12px;background:var(--surface,#fff)}
+.tank-manager-query-summary .record-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border,#d9e0e8)}
+.tank-manager-query-summary .record-item:last-child{border-bottom:0}
+.tank-manager-query-summary .record-item>div{display:grid;gap:4px;min-width:0}
+.tank-manager-query-summary .record-item small{color:var(--muted,#667085);font-size:11px}
+@media(max-width:680px){.tank-manager-query-summary .record-item{align-items:flex-start;flex-direction:column}}
+
+/* =========================================================
+   OWNER DASHBOARD READABILITY FIX v1
+   Scoped to Owner/Director company overview components.
+   Preserves layout, workflows and light/dark theme support.
+   ========================================================= */
+
+.owner-dashboard-guidance {
+  color: #46564d;
+  font-size: 13px;
+  line-height: 1.7;
+  font-weight: 500;
+}
+
+.company-stat-grid .stat-top {
+  color: #435348;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.company-stat-grid .stat-card > strong {
+  color: #172f23;
+  font-size: clamp(21px, 2vw, 28px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.company-stat-grid .stat-card p {
+  color: #526258;
+  font-size: 11px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+
+.owner-tank-accountability-entry {
+  color: #24382b;
+}
+
+.owner-tank-accountability-entry > span {
+  color: #46564d;
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+
+.owner-financial-accounts-entry .card-heading p,
+.company-branch-report .card-heading p,
+.owner-approval-centre .card-heading p,
+.owner-advanced-workspace .card-heading p,
+.owner-price-intelligence-summary .card-heading p,
+.company-audit-card .card-heading p {
+  color: #46564d;
+  font-size: 13px;
+  line-height: 1.65;
+  font-weight: 500;
+}
+
+.owner-financial-period-link {
+  color: #24382b;
+}
+
+.owner-financial-period-link b {
+  color: #174d32;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.owner-financial-period-link span {
+  color: #46564d;
+  font-size: 12px;
+  line-height: 1.65;
+  font-weight: 500;
+}
+
+.company-branch-report .data-table th {
+  color: #263b2e;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.company-branch-report .data-table td {
+  color: #263b2e;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.company-branch-report .data-table td b,
+.company-branch-report .data-table tfoot th {
+  color: #172f23;
+  font-weight: 800;
+}
+
+.company-branch-report .table-subline {
+  display: block;
+  margin-top: 4px;
+  color: #526258;
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.company-branch-report .muted-text {
+  color: #46564d;
+  font-weight: 600;
+}
+
+.owner-approval-centre .owner-approval-counts > div {
+  color: #24382b;
+}
+
+.owner-approval-centre .owner-approval-counts b {
+  color: #173d29;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.owner-approval-centre .owner-approval-counts small {
+  color: #46564d;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.owner-approval-centre .record-row {
+  border-color: #dce4dd;
+}
+
+.owner-approval-centre .record-main b,
+.company-audit-card .record-main b {
+  color: #1d3427;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 800;
+}
+
+.owner-approval-centre .record-main small,
+.company-audit-card .record-main small {
+  color: #46564d;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+
+.owner-approval-centre .alert-action-link {
+  color: #155b38;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.owner-approval-centre .report-footnote,
+.company-branch-report .report-footnote,
+.company-audit-card .report-footnote {
+  color: #46564d;
+  font-size: 12px;
+  line-height: 1.7;
+  font-weight: 500;
+}
+
+.owner-advanced-workspace {
+  color: #24382b;
+  border-color: #cbd8ce;
+}
+
+.owner-advanced-workspace > summary {
+  color: #1d3427;
+}
+
+.owner-advanced-workspace > summary b {
+  color: #1d3427;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.owner-advanced-workspace > summary small {
+  color: #46564d;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+
+.owner-advanced-toggle {
+  color: #155b38;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.owner-price-tile {
+  color: #24382b;
+}
+
+.owner-price-tile small,
+.owner-price-tile span {
+  color: #46564d;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+
+.owner-price-tile strong {
+  color: #173d29;
+  font-size: 22px;
+  line-height: 1.4;
+  font-weight: 800;
+}
+
+.owner-financial-accounts-entry .text-btn,
+.company-branch-report .text-btn,
+.owner-approval-centre .text-btn,
+.owner-price-intelligence-summary .text-btn,
+.company-audit-card .text-btn {
+  color: #155b38;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.owner-dashboard-guidance,
+.owner-tank-accountability-entry,
+.owner-financial-period-link,
+.owner-advanced-workspace > summary,
+.owner-approval-centre,
+.company-branch-report,
+.company-audit-card {
+  overflow-wrap: anywhere;
+}
+
+/* Dark theme: retain readable contrast without forcing light surfaces. */
+html[data-theme="dark"] .owner-dashboard-guidance,
+html[data-theme="dark"] .owner-tank-accountability-entry > span,
+html[data-theme="dark"] .owner-financial-accounts-entry .card-heading p,
+html[data-theme="dark"] .company-branch-report .card-heading p,
+html[data-theme="dark"] .owner-approval-centre .card-heading p,
+html[data-theme="dark"] .owner-advanced-workspace .card-heading p,
+html[data-theme="dark"] .owner-price-intelligence-summary .card-heading p,
+html[data-theme="dark"] .company-audit-card .card-heading p {
+  color: #bdcbbf;
+}
+
+html[data-theme="dark"] .company-stat-grid .stat-top,
+html[data-theme="dark"] .company-stat-grid .stat-card > strong,
+html[data-theme="dark"] .company-stat-grid .stat-card p {
+  color: #e6eee8;
+}
+
+html[data-theme="dark"] .owner-financial-period-link {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .owner-financial-period-link b,
+html[data-theme="dark"] .owner-financial-period-link span {
+  color: #c9e88c;
+}
+
+html[data-theme="dark"] .company-branch-report .data-table th,
+html[data-theme="dark"] .company-branch-report .data-table td,
+html[data-theme="dark"] .company-branch-report .data-table td b,
+html[data-theme="dark"] .company-branch-report .data-table tfoot th,
+html[data-theme="dark"] .company-branch-report .table-subline,
+html[data-theme="dark"] .company-branch-report .muted-text {
+  color: #e1ebe3;
+}
+
+html[data-theme="dark"] .owner-approval-centre .owner-approval-counts b,
+html[data-theme="dark"] .owner-approval-centre .owner-approval-counts small,
+html[data-theme="dark"] .owner-approval-centre .record-main b,
+html[data-theme="dark"] .owner-approval-centre .record-main small,
+html[data-theme="dark"] .company-audit-card .record-main b,
+html[data-theme="dark"] .company-audit-card .record-main small,
+html[data-theme="dark"] .owner-approval-centre .report-footnote,
+html[data-theme="dark"] .company-branch-report .report-footnote,
+html[data-theme="dark"] .company-audit-card .report-footnote {
+  color: #d0ddd3;
+}
+
+html[data-theme="dark"] .owner-approval-centre .alert-action-link,
+html[data-theme="dark"] .owner-financial-accounts-entry .text-btn,
+html[data-theme="dark"] .company-branch-report .text-btn,
+html[data-theme="dark"] .owner-approval-centre .text-btn,
+html[data-theme="dark"] .owner-price-intelligence-summary .text-btn,
+html[data-theme="dark"] .company-audit-card .text-btn,
+html[data-theme="dark"] .owner-advanced-toggle {
+  color: #c9e88c;
+}
+
+html[data-theme="dark"] .owner-advanced-workspace {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .owner-advanced-workspace > summary,
+html[data-theme="dark"] .owner-advanced-workspace > summary b,
+html[data-theme="dark"] .owner-advanced-workspace > summary small {
+  color: #e1ebe3;
+}
+
+html[data-theme="dark"] .owner-price-tile,
+html[data-theme="dark"] .owner-price-tile small,
+html[data-theme="dark"] .owner-price-tile span,
+html[data-theme="dark"] .owner-price-tile strong {
+  color: #e1ebe3;
+}
+
+html[data-theme="dark"] .owner-approval-centre .record-row,
+html[data-theme="dark"] .company-audit-card .record-row {
+  border-color: var(--line);
+}
+
+@media (max-width: 760px) {
+  .owner-financial-period-link b,
+  .owner-advanced-workspace > summary b {
+    font-size: 14px;
+  }
+
+  .owner-financial-period-link span,
+  .owner-advanced-workspace > summary small,
+  .owner-approval-centre .record-main small {
+    font-size: 12px;
+  }
+}
+
+
+/* FIX: Owner dashboard tank accountability contrast */
+.company-tank-accountability-compact {
+  color: #24382b !important;
+}
+
+.company-tank-accountability-compact .tank-accountability-totals > div {
+  background: #ffffff !important;
+  color: #24382b !important;
+  border-color: #dce5dc !important;
+}
+
+.company-tank-accountability-compact .tank-accountability-totals small,
+.company-tank-accountability-compact .tank-accountability-totals span {
+  color: #53665a !important;
+  font-weight: 500;
+}
+
+.company-tank-accountability-compact .tank-accountability-totals b {
+  color: #173d29 !important;
+  font-weight: 800;
+}
+
+.company-tank-accountability-compact .tank-gauge-review-queue,
+.company-tank-accountability-compact .tank-manager-query-summary {
+  background: #ffffff !important;
+  color: #24382b !important;
+  border-color: #dce5dc !important;
+}
+
+.company-tank-accountability-compact .tank-accountability-subheading h3 {
+  color: #173d29 !important;
+  font-weight: 800;
+}
+
+.company-tank-accountability-compact .tank-accountability-subheading p,
+.company-tank-accountability-compact .tank-gauge-review-queue .loading-line,
+.company-tank-accountability-compact .tank-manager-query-summary .loading-line {
+  color: #53665a !important;
+  opacity: 1 !important;
+}
+
+.company-tank-accountability-compact .tank-gauge-review-heading b,
+.company-tank-accountability-compact .tank-manager-query-summary .record-item b {
+  color: #173d29 !important;
+}
+
+.company-tank-accountability-compact .tank-gauge-review-heading small,
+.company-tank-accountability-compact .tank-manager-query-summary .record-item small {
+  color: #53665a !important;
+}
+
+.company-tank-accountability-compact .tank-gauge-review-queue .report-footnote,
+.company-tank-accountability-compact .tank-gauge-review-queue > .tank-gauge-review > p {
+  color: #46564d !important;
+}
+
+.company-tank-accountability-compact .tank-manager-query-summary .text-btn {
+  color: #17643d !important;
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .company-tank-accountability-compact .tank-accountability-totals > div,
+html[data-theme="dark"] .company-tank-accountability-compact .tank-gauge-review-queue,
+html[data-theme="dark"] .company-tank-accountability-compact .tank-manager-query-summary {
+  background: #ffffff !important;
+  color: #24382b !important;
+}
+

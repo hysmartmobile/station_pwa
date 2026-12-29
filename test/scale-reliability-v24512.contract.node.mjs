@@ -5,13 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('frontend package and service-worker cache identify current v2.47.4', () => {
+test('frontend package and service-worker cache identify current v2.47.10', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   const vite = fs.readFileSync(path.join(root, 'vite.config.js'), 'utf8');
-  assert.equal(pkg.version, '2.47.4');
-  assert.match(sw, /v2\.47\.4/);
-  assert.match(vite, /2\.47\.4/);
+  assert.equal(pkg.version, '2.47.10');
+  assert.match(sw, /v2\.47\.10/);
+  assert.match(vite, /2\.47\.10/);
 });
 
 test('recovery dashboard keeps bounded branch fan-out and jittered polling', () => {
