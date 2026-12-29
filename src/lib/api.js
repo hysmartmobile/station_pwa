@@ -9,9 +9,9 @@ const BASE = trimmedBase
   ? (/\/api$/i.test(trimmedBase) ? trimmedBase : `${trimmedBase}/api`)
   : (import.meta.env.DEV ? 'http://localhost:3001/api' : '');
 
-const DEFAULT_TIMEOUT_MS = 15_000;
-const GET_RETRY_DELAY_MS = 350;
-const MAX_BUSY_RETRY_DELAY_MS = 3_000;
+const DEFAULT_TIMEOUT_MS = 20_000;
+const GET_RETRY_DELAYS_MS = [500, 1200];
+const MAX_BUSY_RETRY_DELAY_MS = 5_000;
 
 function busyRetryDelay(response) {
   const retryAfter = Number(response.headers.get('Retry-After'));
@@ -86,10 +86,17 @@ export async function apiRequest(path, {
         timeoutError.cause = error;
         error = timeoutError;
       }
-      if (retryable && attempt === 0 && !signal?.aborted &&
-          (isTransientNetworkError(error) || (error?.status === 503 && ['SERVICE_BUSY', 'SERVICE_DRAINING'].includes(error?.code)))) {
+      const retryableStatus = [502, 503, 504].includes(error?.status);
+      const retryableServiceState = error?.status === 503 &&
+        ['SERVICE_BUSY', 'SERVICE_DRAINING'].includes(error?.code);
+      const mayRetry = retryable && attempt < GET_RETRY_DELAYS_MS.length &&
+        !signal?.aborted &&
+        (isTransientNetworkError(error) || retryableStatus || retryableServiceState);
+
+      if (mayRetry) {
+        const fallbackDelay = GET_RETRY_DELAYS_MS[attempt];
         attempt += 1;
-        await wait(error?.status === 503 ? error.retryAfterMs : GET_RETRY_DELAY_MS);
+        await wait(error?.status === 503 ? error.retryAfterMs : fallbackDelay);
         continue;
       }
       throw error;

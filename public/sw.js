@@ -1,7 +1,7 @@
 
 /**
  * HySmart Station — Production PWA Service Worker
- * Version: 2.47.10
+ * Version: 2.47.11
  *
  * Responsibilities:
  * - Precache the application shell and Vite entry assets.
@@ -21,7 +21,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'hysmart-static-';
-const CACHE_VERSION = 'v2.47.10';
+const CACHE_VERSION = 'v2.47.11';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const OPTIONAL_SHELL_ASSETS = [
@@ -430,31 +430,41 @@ async function handleStaticAssetRequest(request) {
     return cachedResponse;
   }
 
-  try {
-    const response = await fetch(request);
-
-    if (
-      response &&
-      response.ok &&
-      response.type === 'basic'
-    ) {
-      await cache.put(request, response.clone());
-    }
-
-    return response;
-  } catch {
-    return new Response(
-      'This resource is not available offline.',
-      {
-        status: 503,
-        statusText: 'Offline',
-        headers: {
-          'Content-Type': 'text/plain; charset=utf-8',
-          'Cache-Control': 'no-store',
-        },
+  // A transiently weak connection must not turn a failed JS chunk into a
+  // cached text/503 response. Retry the original GET a small bounded number
+  // of times, then reject it as a network failure so React can show recovery.
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    try {
+      const response = await fetch(request.clone(), { signal: controller.signal });
+      if (response && response.ok && response.type === 'basic') {
+        // Storage pressure must not turn a successfully downloaded module into
+        // a failed page load. Caching is an optimization, never a prerequisite.
+        try {
+          await cache.put(request, response.clone());
+        } catch (cacheError) {
+          console.warn('HySmart could not cache static asset:', request.url, cacheError);
+        }
       }
-    );
+      if (response && (response.status === 502 || response.status === 503 || response.status === 504) && attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+
+  console.warn('HySmart static asset unavailable after bounded retries:', request.url, lastError);
+  return Response.error();
 }
 
 /**

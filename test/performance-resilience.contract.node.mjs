@@ -6,9 +6,9 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('API requests have bounded timeouts and retry only safe GET requests', () => {
   const api = read('../src/lib/api.js');
-  assert.match(api, /DEFAULT_TIMEOUT_MS\s*=\s*15_000/);
+  assert.match(api, /DEFAULT_TIMEOUT_MS\s*=\s*20_000/);
   assert.match(api, /requestMethod\s*===\s*'GET'/);
-  assert.match(api, /attempt\s*===\s*0/);
+  assert.match(api, /attempt\s*<\s*GET_RETRY_DELAYS_MS\.length/);
   assert.match(api, /controller\.abort\(\)/);
   assert.match(api, /timeoutError\.name\s*=\s*'TimeoutError'/);
   assert.doesNotMatch(api, /retryable\s*=\s*true/);
@@ -16,7 +16,7 @@ test('API requests have bounded timeouts and retry only safe GET requests', () =
 
 test('service worker does not download all lazy chunks during installation', () => {
   const sw = read('../public/sw.js');
-  assert.match(sw, /CACHE_VERSION\s*=\s*'v2\.47\.10'/);
+  assert.match(sw, /CACHE_VERSION\s*=\s*'v2\.47\.11'/);
   assert.match(sw, /cache only the small app shell during installation/i);
   const install = sw.slice(sw.indexOf("self.addEventListener('install'"), sw.indexOf("self.addEventListener('activate'"));
   assert.doesNotMatch(install, /await cacheGeneratedAssets\(cache\)/);
