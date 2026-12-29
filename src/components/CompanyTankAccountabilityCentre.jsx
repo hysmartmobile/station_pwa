@@ -24,6 +24,14 @@ export default function CompanyTankAccountabilityCentre({ token, compact = false
     setLoading(true);
     try {
       const result = await apiRequest('/companies/tank-accountability', { token });
+      // The API client unwraps { data }, but a stale/misrouted backend can still
+      // return an empty body or null. Never commit an invalid payload to state:
+      // the render path below relies on a real report object.
+      if (!result || typeof result !== 'object' || Array.isArray(result)) {
+        const invalidResponse = new Error('The tank accountability service returned an empty or invalid report. Please retry. If this continues, the backend deployment may be out of date.');
+        invalidResponse.code = 'INVALID_TANK_ACCOUNTABILITY_RESPONSE';
+        throw invalidResponse;
+      }
       setData(result);
       setError('');
       try {
@@ -33,8 +41,12 @@ export default function CompanyTankAccountabilityCentre({ token, compact = false
       } catch (queryFailure) {
         setQueryError(queryFailure.message || 'Formal manager queries could not be loaded.');
       }
-    } catch (e) { setError(e.message || 'Tank accountability could not be loaded.'); }
-    finally { setLoading(false); }
+    } catch (e) {
+      const message = e?.status === 404
+        ? 'The tank accountability API endpoint is not available on the connected backend. Deploy the matching HySmart Station backend version, then retry. Your existing report data has been retained if available.'
+        : (e.message || 'Tank accountability could not be loaded.');
+      setError(message);
+    } finally { setLoading(false); }
   }, [token]);
 
   useEffect(() => { load(); }, [load]);
@@ -77,7 +89,7 @@ export default function CompanyTankAccountabilityCentre({ token, compact = false
     </div>
     {error && <Notice type="error">{error}</Notice>}
     {notice && <Notice type="success">{notice}</Notice>}
-    {loading && !data ? <p className="loading-line">Loading company tank records and pending decisions…</p> : <>
+    {loading && !data ? <p className="loading-line">Loading company tank records and pending decisions…</p> : error && !data ? <div className="empty-state tank-accountability-load-error" role="alert"><p>{error}</p><button className="btn btn-outline" type="button" onClick={load} disabled={loading}><RefreshCw size={15}/> Retry loading report</button></div> : data ? <>
       <div className="owner-approval-counts tank-accountability-counts">
         <div><b>{number(totals.tanks || 0)}</b><small>Active tanks</small></div>
         <div><b>{number(pendingReviews.length)}</b><small>Delivery gauges awaiting decision</small></div>
@@ -138,6 +150,6 @@ export default function CompanyTankAccountabilityCentre({ token, compact = false
       </section>
       <p className="report-footnote">Received today means recorded delivery quantities; pending delivery-gauge quantities remain excluded from official book stock. Updated {dateTime(data.generatedAt)}. Book stock uses approved deliveries, approved meter sales and stock movements. Physical checks and ATG telemetry are separate measurements; neither silently changes accounting stock. A missing measurement is never presented as zero.</p>
       <div className="tank-accountability-links"><Link to="/management-queries">Open formal manager queries →</Link><Link to="/inventory">Open delivery and inventory records →</Link><Link to="/reports">Open company financial reports →</Link></div>
-    </>}
+    </> : null}
   </section>;
 }

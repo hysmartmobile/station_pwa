@@ -62,3 +62,17 @@ test('tank accountability centre surfaces unresolved manager queries and respons
   assert.match(component, /managerName/);
   assert.match(component, /updated_at/);
 });
+
+test('tank accountability rejects null API payloads and renders a recoverable error instead of dereferencing generatedAt', () => {
+  const component = read('src/components/CompanyTankAccountabilityCentre.jsx');
+  assert.match(component, /!result \|\| typeof result !== 'object' \|\| Array\.isArray\(result\)/);
+  assert.match(component, /error && !data/);
+  assert.match(component, /Retry loading report/);
+  assert.match(component, /data\.generatedAt/);
+});
+
+test('tank accountability 404 explains backend route deployment mismatch without crashing the page', () => {
+  const component = read('src/components/CompanyTankAccountabilityCentre.jsx');
+  assert.match(component, /e\?\.status === 404/);
+  assert.match(component, /endpoint is not available on the connected backend/);
+});
