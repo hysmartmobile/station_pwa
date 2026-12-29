@@ -32,6 +32,7 @@ const UserGuidePage = lazy(() => import('./pages/UserGuidePage.jsx'));
 const GovernancePage = lazy(() => import('./pages/GovernancePage.jsx'));
 const BillingPage = lazy(() => import('./pages/BillingPage.jsx'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage.jsx'));
+const CompanyTankAccountabilityPage = lazy(() => import('./pages/CompanyTankAccountabilityPage.jsx'));
 const BranchDailyOperationsPage = lazy(() => import('./pages/BranchDailyOperationsPage.jsx'));
 const PayrollPage = lazy(() => import('./pages/PayrollPage.jsx'));
 const AccountabilityPage = lazy(() => import('./pages/AccountabilityPage.jsx'));
@@ -301,6 +302,7 @@ export default function App() {
             <Route path="team" element={<TeamPage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="inventory" element={<InventoryPage />} />
+            <Route path="tank-accountability" element={<CompanyTankAccountabilityPage />} />
             <Route
               path="advanced-operations"
               element={<AdvancedOperationsPage />}

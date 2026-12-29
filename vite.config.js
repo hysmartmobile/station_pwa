@@ -38,7 +38,7 @@ function offlineAssetManifest() {
         fileName: 'asset-manifest.json',
         source: JSON.stringify(
           {
-            version: '2.47.4',
+            version: '2.47.10',
             generatedAt: new Date().toISOString(),
             assets,
           },

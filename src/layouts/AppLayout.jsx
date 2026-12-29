@@ -33,6 +33,7 @@ import {
   Crown,
   TrendingUp,
   Network,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '../lib/api';
@@ -47,6 +48,7 @@ const links = [
   ['/team', 'People & invites', Users],
   ['/attendance', 'Attendance', ClipboardCheck],
   ['/inventory', 'Fuel inventory', Fuel],
+  ['/tank-accountability', 'Tank accountability', Scale],
   ['/advanced-operations', 'POS & integrations', Cable],
   ['/sales', 'Sales & reconciliation', Receipt],
   ['/controls', 'Tank & cash controls', Scale],
@@ -86,6 +88,13 @@ const managerRoutes = new Set([
   '/management-queries',
   '/support',
   '/account-security',
+]);
+
+const ownerOnlyRoutes = new Set(['/tank-accountability']);
+
+const ownerPrimaryRoutes = new Set([
+  '/', '/stations', '/team', '/inventory', '/tank-accountability', '/sales', '/controls',
+  '/governance', '/reports', '/alerts', '/payroll',
 ]);
 
 const attendantRoutes = new Set([
@@ -726,6 +735,10 @@ export default function AppLayout() {
     return <Navigate to="/" replace />;
   }
 
+  if (!isOwner && ownerOnlyRoutes.has(location.pathname)) {
+    return <Navigate to="/" replace />;
+  }
+
   if (
     stationRole === 'ATTENDANT' &&
     !attendantRoutes.has(location.pathname) &&
@@ -742,17 +755,23 @@ export default function AppLayout() {
         <div className="side-caption">WORKSPACE</div>
 
         <nav>
-          {visibleLinks.map(([to, label, Icon]) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              onClick={() => setOpen(false)}
-              onMouseEnter={() => preloadRoute(to)}
-              onFocus={() => preloadRoute(to)}
-            >
-              <Icon size={18} />
-              {label}
+          {isOwner ? <>
+            {visibleLinks.filter(([to]) => ownerPrimaryRoutes.has(to)).map(([to, label, Icon]) => (
+              <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)} onMouseEnter={() => preloadRoute(to)} onFocus={() => preloadRoute(to)}>
+                <Icon size={18} />{label}
+              </NavLink>
+            ))}
+            <details className="sidebar-more-tools" open={!ownerPrimaryRoutes.has(location.pathname)}>
+              <summary><MoreHorizontal size={18}/>More tools</summary>
+              {visibleLinks.filter(([to]) => !ownerPrimaryRoutes.has(to)).map(([to, label, Icon]) => (
+                <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)} onMouseEnter={() => preloadRoute(to)} onFocus={() => preloadRoute(to)}>
+                  <Icon size={18} />{label}
+                </NavLink>
+              ))}
+            </details>
+          </> : visibleLinks.map(([to, label, Icon]) => (
+            <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)} onMouseEnter={() => preloadRoute(to)} onFocus={() => preloadRoute(to)}>
+              <Icon size={18} />{label}
             </NavLink>
           ))}
         </nav>

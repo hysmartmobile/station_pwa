@@ -14,6 +14,7 @@ import SubscriptionCountdownCard from '../components/SubscriptionCountdownCard';
 import BranchManagerOversight from '../components/BranchManagerOversight';
 import BranchManagerSubmissionPanel from '../components/BranchManagerSubmissionPanel';
 import ManagerTaskCentre from '../components/ManagerTaskCentre';
+import CompanyTankAccountabilityCentre from '../components/CompanyTankAccountabilityCentre';
 
 const money = value => formatMoney(value);
 const number = value => new Intl.NumberFormat('en-NG', { maximumFractionDigits: 2 }).format(Number(value || 0));
@@ -280,7 +281,7 @@ export default function OverviewPage() {
   }
 
   return <>
-    <SectionHeader eyebrow={owner ? 'COMPANY CONTROL CENTRE' : manager ? 'BRANCH MANAGEMENT' : 'DAILY CONTROL'} title={owner ? 'Company overview' : manager ? 'Branch Manager workspace' : 'Operations overview'} description={owner ? 'Executive view of company finances, branch performance, management, approvals and operational risks.' : manager ? 'Review attendant submissions, resolve branch exceptions and send the daily close to your Company Owner.' : 'A clear starting point for your assigned station operations.'} action={<button className="btn btn-outline" onClick={() => session && loadDashboard(session.access_token)} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing' : 'Refresh'}</button>} />
+    <SectionHeader eyebrow={owner ? 'COMPANY CONTROL CENTRE' : manager ? 'BRANCH MANAGEMENT' : 'DAILY CONTROL'} title={owner ? 'Company overview' : manager ? 'Branch Manager workspace' : 'Operations overview'} description={owner ? 'See company-wide results, branch accountability and decisions awaiting your review. Open leadership tools only when you need deeper detail.' : manager ? 'Review attendant submissions, resolve branch exceptions and send the daily close to your Company Owner.' : 'A clear starting point for your assigned station operations.'} action={<button className="btn btn-outline" onClick={() => session && loadDashboard(session.access_token)} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing' : 'Refresh'}</button>} />
     <section className="identity-summary-card" aria-label="Signed-in workspace identity"><div className="identity-summary-main"><span className="identity-summary-role">{roleLabel}</span><h2>{displayName}</h2><p>{companyName}</p>{!owner && activeStation && <p className="identity-summary-location">{activeStation.name}{activeStation.address ? ` · ${activeStation.address}` : ''}</p>}</div>{!owner && <div className="identity-summary-assignment"><span>{manager ? 'Assigned branch' : 'Assigned nozzle(s)'}</span>{manager ? <strong>{activeStation?.name || 'Branch not assigned'}</strong> : assignedNozzles.length ? <strong>{assignedNozzles.map(n => n.name).join(', ')}</strong> : <strong>{stationWorkspace?.operations?.data?.openCashShift ? 'No nozzle assigned to your open shift' : 'No open shift / nozzle assignment'}</strong>}{attendant && assignedNozzles.length > 0 && <small>{assignedNozzles.map(n => `${n.name}${n.station_pumps?.name ? ` · ${n.station_pumps.name}` : ''}`).join(' | ')}</small>}</div>}</section>
     {error && <Notice type="error">{error} — check the API, database migration and environment configuration.</Notice>}
     {owner && billingError && <Notice type="warning">Your subscription and licence countdown could not be loaded: {billingError} Refresh the dashboard to retry. Your existing access permissions have not been changed.</Notice>}
@@ -292,37 +293,32 @@ export default function OverviewPage() {
     {owner && billing && !billing.subscriptionCountdown && <Notice type="warning">The billing service returned subscription details without a countdown. No expiry date has been assumed. Please refresh or contact support with the request ID if this persists.</Notice>}
 
     {owner ? <>
-      <section className="content-card owner-price-intelligence-summary">
-        <div className="card-heading"><Wallet/><div><h2>Cash Flow & Price Intelligence</h2><p>Three owner decisions at a glance. Open the module for branch and product details.</p></div><Link className="text-btn" to="/price-intelligence">Open Price Intelligence →</Link></div>
-        {priceIntelligenceError ? <p className="report-footnote">{priceIntelligenceError} Apply migration 0063 and deploy the matching backend to enable this module.</p> : <div className="owner-price-intelligence-tiles">
-          <Link to="/price-intelligence" className="owner-price-tile"><small>Inventory replacement-cost exposure</small><strong>{priceIntelligenceSummary?.exposureComplete ? money(priceIntelligenceSummary.exposure) : 'Insufficient data'}</strong><span>{priceIntelligenceSummary?.staleReplacementCosts ? `${priceIntelligenceSummary.staleReplacementCosts} stale cost input(s)` : 'Estimated inventory value sensitivity'}</span></Link>
-          <Link to="/price-intelligence" className="owner-price-tile"><small>Stations below break-even</small><strong>{priceIntelligenceSummary ? `${priceIntelligenceSummary.belowBreakEvenStations}/${priceIntelligenceSummary.totalStations}` : 'Loading…'}</strong><span>Review pump-price margin pressure</span></Link>
-          <Link to="/price-intelligence" className="owner-price-tile"><small>Restock decisions</small><strong>{priceIntelligenceSummary ? `${priceIntelligenceSummary.restock} / ${priceIntelligenceSummary.hold} / ${priceIntelligenceSummary.stop}` : 'Loading…'}</strong><span>RESTOCK · HOLD · STOP</span></Link>
-        </div>}
-      </section>
+      <p className="owner-dashboard-guidance">Start with today’s company figures, branch performance and pending approvals. Your leadership tools remain available below whenever you need a deeper review.</p>
       <div className="stat-grid company-stat-grid">
-        <StatCard label="Sales today" value={summary ? money(totals.salesToday) : '—'} detail="Meter-based expected sales" icon={Receipt}/>
-        <StatCard label="Collections today" value={summary ? money(totals.collectionsToday) : '—'} detail="Recorded payments received" icon={Wallet}/>
+        <StatCard label="Sales today" value={summary ? money(totals.salesToday) : '—'} detail="Approved meter readings only" icon={Receipt}/>
+        <StatCard label="Collections today" value={summary ? money(totals.collectionsToday) : '—'} detail="Collections less reversals posted today" icon={Wallet}/>
         <StatCard label="Branches" value={summary ? `${activeBranches}/${branches.length}` : '—'} detail="Active / total branches" icon={Building2}/>
       </div>
       <div className="stat-grid company-stat-grid company-stat-grid-secondary">
-        <StatCard label="All-time expected sales" value={summary ? money(totals.salesAllTime) : '—'} detail="Sum of saved meter readings" icon={Activity}/>
+        <StatCard label="All-time expected sales" value={summary ? money(totals.salesAllTime) : '—'} detail="Approved meter readings only" icon={Activity}/>
         <StatCard label="All-time collections" value={summary ? money(totals.collectionsAllTime) : '—'} detail="Net recorded collections after reversals" icon={Wallet}/>
         <StatCard label="Team members" value={summary ? number(totals.managers + totals.attendants) : '—'} detail={`${totals.managers} managers · ${totals.attendants} attendants`} icon={Users}/>
         <StatCard label="Pumps / tanks" value={summary ? `${number(totals.pumps)} / ${number(totals.tanks)}` : '—'} detail="Active equipment configured" icon={Fuel}/>
       </div>
-      <CompanyRiskPulse />
-      <BranchManagerOversight token={session?.access_token} />
-      <BranchManagerSubmissionPanel />
-      <section className="content-card intelligence-panel">
-        <div className="card-heading"><BrainCircuit/><div><h2>HySmart Operational Intelligence</h2><p>Explainable checks of recorded branch activity, reconciliation patterns and covered month-to-date operating results.</p></div><Link className="text-btn" to="/alerts">Open all alerts</Link></div>
-        {intelligence.lossBranches.length === 0 && intelligence.alerts.length === 0 ? <p className="loading-line">No current intelligence exceptions were returned. Normal daily reconciliation and physical stock checks are still required.</p> : <div className="record-list">
-          {intelligence.lossBranches.map(branch => <article className="record-row" key={`loss:${branch.stationId}`}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>Month-to-date operating loss signal · {branch.branch}</b><small>Estimated net operating result: {money(branch.netOperatingResult)}. Cost coverage is marked complete by the financial report. Review revenue, cost of goods sold, approved expenses and payroll before making a decision.</small><Link className="alert-action-link" to="/reports">Review financial report →</Link></div><span className="status-badge status-danger">Review</span></article>)}
-          {intelligence.alerts.slice(0, 8).map(alert => <article className="record-row" key={alert.id}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>{alert.title} · {alert.branch}</b><small>{alert.explanation || alert.detail}</small><small>{alert.recommendedSteps?.[0] || 'Open the relevant operational record and verify the source entries.'}</small><Link className="alert-action-link" to="/alerts">Investigate alert →</Link></div><span className={`status-badge ${alert.severity === 'critical' ? 'status-danger' : 'status-pending'}`}>{alert.severity}</span></article>)}
-        </div>}
-        <p className="report-footnote">Intelligence signals are prompts for investigation, not proof of fraud or a final accounting opinion. A branch is labelled loss-making only when the existing financial report marks its cost coverage complete. Generated: {intelligence.generatedAt ? new Date(intelligence.generatedAt).toLocaleString() : 'waiting for first review'}.</p>
+      <div className="owner-tank-accountability-entry"><Link className="btn btn-primary" to="/tank-accountability"><Fuel size={16}/> Open Company Tank & Fuel Accountability Centre</Link><span>Review all branch tanks and decide pending delivery-gauge submissions.</span></div>
+      <CompanyTankAccountabilityCentre token={session?.access_token} compact />
+      <section className="content-card owner-financial-accounts-entry">
+        <div className="card-heading"><Receipt/><div><h2>Company financial accounts</h2><p>Open the daily, weekly or monthly account for every branch, compare branch results and review the consolidated company position.</p></div><Link className="text-btn" to="/reports">Open financial accounts →</Link></div>
+        <div className="owner-financial-period-links">
+          <Link to="/reports" className="owner-financial-period-link"><b>Daily accounts</b><span>Today’s branch sales, collections, reversals, stock checks and close status.</span></Link>
+          <Link to="/reports" className="owner-financial-period-link"><b>Weekly accounts</b><span>Compare branch performance and identify trends across the week.</span></Link>
+          <Link to="/reports" className="owner-financial-period-link"><b>Monthly accounts</b><span>Review trading performance, approved expenses, payroll and operating result.</span></Link>
+        </div>
       </section>
-      <CompanyDailyClosing />
+      <section className="content-card company-branch-report"><div className="card-heading"><Building2/><div><h2>Branch performance</h2><p>Sales and collections are calculated from the records stored for each branch.</p></div><Link className="text-btn" to="/stations">Manage branches</Link></div>
+        {!summary ? <p className="loading-line">Loading company totals…</p> : branches.length === 0 ? <p className="loading-line">No branches have been created yet. Create your first branch to start recording operations.</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Branch</th><th>Team</th><th>Sales today</th><th>Collections today</th><th>Latest reconciliation</th></tr></thead><tbody>{branches.map(b => <tr key={b.id}><td><b>{b.name}</b><small className="table-subline">{b.address || 'No address recorded'} · {b.status}</small></td><td>{number(b.managerCount)} mgr · {number(b.attendantCount)} attendants</td><td>{money(b.salesToday)}</td><td>{money(b.collectionsToday)}</td><td>{b.latestReconciliation ? <><span className={`status-badge ${b.latestReconciliation.status === 'balanced' ? '' : 'status-pending'}`}>{b.latestReconciliation.status}</span><small className="table-subline">{b.latestReconciliation.date} · variance {money(b.latestReconciliation.variance)}</small></> : <span className="muted-text"><AlertTriangle size={13}/> Not reconciled</span>}</td></tr>)}</tbody><tfoot><tr><th>Company total</th><th>{number(totals.managers)} mgr · {number(totals.attendants)} attendants</th><th>{money(totals.salesToday)}</th><th>{money(totals.collectionsToday)}</th><th>All branches</th></tr></tfoot></table></div>}
+        <p className="report-footnote">Sales are based on meter readings; collections are payment entries. They are intentionally shown separately. Collections are net of recorded approved reversals. Book stock is not a substitute for a physical tank dip, and pending or rejected meter readings must not be treated as official sales.</p>
+      </section>
       <section className="content-card owner-approval-centre">
         <div className="card-heading"><ShieldCheck/><div><h2>Pending owner approvals</h2><p>Requests from your branches that require an independent owner/director decision. Reviewing an item opens its existing protected workflow.</p></div><Link className="text-btn" to="/governance">Open governance →</Link></div>
         {ownerControlCentreError && <Notice type="warning">{ownerControlCentreError} Refresh the dashboard to retry.</Notice>}
@@ -352,10 +348,34 @@ export default function OverviewPage() {
           <p className="report-footnote">Showing up to 12 of {ownerControlCentre.counts?.total || 0} loaded pending items. {ownerControlCentre.capped?.length ? `At least one queue reached its 1,000-item retrieval cap (${ownerControlCentre.capped.join(', ')}); open the relevant module for the full queue. ` : ''}Approval actions remain subject to branch ownership, self-approval prevention, validation and audit logging in their existing workflows. Updated {ownerControlCentre.generatedAt ? new Date(ownerControlCentre.generatedAt).toLocaleString() : 'recently'}.</p>
         </>}
       </section>
-      <section className="content-card company-branch-report"><div className="card-heading"><Building2/><div><h2>Branch performance</h2><p>Sales and collections are calculated from the records stored for each branch.</p></div><Link className="text-btn" to="/stations">Manage branches</Link></div>
-        {!summary ? <p className="loading-line">Loading company totals…</p> : branches.length === 0 ? <p className="loading-line">No branches have been created yet. Create your first branch to start recording operations.</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Branch</th><th>Team</th><th>Sales today</th><th>Collections today</th><th>Latest reconciliation</th></tr></thead><tbody>{branches.map(b => <tr key={b.id}><td><b>{b.name}</b><small className="table-subline">{b.address || 'No address recorded'} · {b.status}</small></td><td>{number(b.managerCount)} mgr · {number(b.attendantCount)} attendants</td><td>{money(b.salesToday)}</td><td>{money(b.collectionsToday)}</td><td>{b.latestReconciliation ? <><span className={`status-badge ${b.latestReconciliation.status === 'balanced' ? '' : 'status-pending'}`}>{b.latestReconciliation.status}</span><small className="table-subline">{b.latestReconciliation.date} · variance {money(b.latestReconciliation.variance)}</small></> : <span className="muted-text"><AlertTriangle size={13}/> Not reconciled</span>}</td></tr>)}</tbody><tfoot><tr><th>Company total</th><th>{number(totals.managers)} mgr · {number(totals.attendants)} attendants</th><th>{money(totals.salesToday)}</th><th>{money(totals.collectionsToday)}</th><th>All branches</th></tr></tfoot></table></div>}
-        <p className="report-footnote">Sales are based on meter readings; collections are payment entries. They are intentionally shown separately. Collections are net of recorded approved reversals. Book stock is not a substitute for a physical tank dip, and pending or rejected meter readings must not be treated as official sales.</p>
+      <details className="owner-advanced-workspace">
+        <summary>
+          <span><b>Leadership tools</b><small>Financial risk, manager oversight, daily close, intelligence and price decisions</small></span>
+          <span className="owner-advanced-toggle">Open tools</span>
+        </summary>
+        <div className="owner-advanced-content">
+      <section className="content-card owner-price-intelligence-summary">
+        <div className="card-heading"><Wallet/><div><h2>Cash Flow & Price Intelligence</h2><p>Three owner decisions at a glance. Open the module for branch and product details.</p></div><Link className="text-btn" to="/price-intelligence">Open Price Intelligence →</Link></div>
+        {priceIntelligenceError ? <p className="report-footnote">{priceIntelligenceError} Apply migration 0063 and deploy the matching backend to enable this module.</p> : <div className="owner-price-intelligence-tiles">
+          <Link to="/price-intelligence" className="owner-price-tile"><small>Inventory replacement-cost exposure</small><strong>{priceIntelligenceSummary?.exposureComplete ? money(priceIntelligenceSummary.exposure) : 'Insufficient data'}</strong><span>{priceIntelligenceSummary?.staleReplacementCosts ? `${priceIntelligenceSummary.staleReplacementCosts} stale cost input(s)` : 'Estimated inventory value sensitivity'}</span></Link>
+          <Link to="/price-intelligence" className="owner-price-tile"><small>Stations below break-even</small><strong>{priceIntelligenceSummary ? `${priceIntelligenceSummary.belowBreakEvenStations}/${priceIntelligenceSummary.totalStations}` : 'Loading…'}</strong><span>Review pump-price margin pressure</span></Link>
+          <Link to="/price-intelligence" className="owner-price-tile"><small>Restock decisions</small><strong>{priceIntelligenceSummary ? `${priceIntelligenceSummary.restock} / ${priceIntelligenceSummary.hold} / ${priceIntelligenceSummary.stop}` : 'Loading…'}</strong><span>RESTOCK · HOLD · STOP</span></Link>
+        </div>}
       </section>
+      <CompanyRiskPulse />
+      <BranchManagerOversight token={session?.access_token} />
+      <BranchManagerSubmissionPanel />
+      <section className="content-card intelligence-panel">
+        <div className="card-heading"><BrainCircuit/><div><h2>HySmart Operational Intelligence</h2><p>Explainable checks of recorded branch activity, reconciliation patterns and covered month-to-date operating results.</p></div><Link className="text-btn" to="/alerts">Open all alerts</Link></div>
+        {intelligence.lossBranches.length === 0 && intelligence.alerts.length === 0 ? <p className="loading-line">No current intelligence exceptions were returned. Normal daily reconciliation and physical stock checks are still required.</p> : <div className="record-list">
+          {intelligence.lossBranches.map(branch => <article className="record-row" key={`loss:${branch.stationId}`}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>Month-to-date operating loss signal · {branch.branch}</b><small>Estimated net operating result: {money(branch.netOperatingResult)}. Cost coverage is marked complete by the financial report. Review revenue, cost of goods sold, approved expenses and payroll before making a decision.</small><Link className="alert-action-link" to="/reports">Review financial report →</Link></div><span className="status-badge status-danger">Review</span></article>)}
+          {intelligence.alerts.slice(0, 8).map(alert => <article className="record-row" key={alert.id}><span className="record-icon"><AlertTriangle size={18}/></span><div className="record-main"><b>{alert.title} · {alert.branch}</b><small>{alert.explanation || alert.detail}</small><small>{alert.recommendedSteps?.[0] || 'Open the relevant operational record and verify the source entries.'}</small><Link className="alert-action-link" to="/alerts">Investigate alert →</Link></div><span className={`status-badge ${alert.severity === 'critical' ? 'status-danger' : 'status-pending'}`}>{alert.severity}</span></article>)}
+        </div>}
+        <p className="report-footnote">Intelligence signals are prompts for investigation, not proof of fraud or a final accounting opinion. A branch is labelled loss-making only when the existing financial report marks its cost coverage complete. Generated: {intelligence.generatedAt ? new Date(intelligence.generatedAt).toLocaleString() : 'waiting for first review'}.</p>
+      </section>
+      <CompanyDailyClosing />
+        </div>
+      </details>
     </> : <>
       {manager ? <ManagerTaskCentre
         token={session?.access_token}
@@ -372,7 +392,7 @@ export default function OverviewPage() {
       {!manager && stationWorkspace && <section className="content-card"><div className="card-heading"><Activity/><div><h2>My operational snapshot</h2><p>{stationWorkspace.station?.name || 'Assigned station'} · Recent records returned by the station API; use the modules below for complete history.</p></div></div><div className="snapshot-inline-grid"><div><b>{(stationWorkspace.operations.station_pumps || []).filter(x => x.status === 'active').length}</b><small>Active pumps</small></div><div><b>{(stationWorkspace.operations.station_tanks || []).filter(x => x.status === 'active').length}</b><small>Active tanks</small></div><div><b>{(stationWorkspace.operations.pump_nozzles || []).filter(x => x.status === 'active').length}</b><small>Active nozzles</small></div><div><b>{(stationWorkspace.operations.tank_stock_checks || []).filter(x => Math.abs(Number(x.variance_litres || 0)) >= 0.01).length + (stationWorkspace.operations.kg_tank_stock_checks || []).filter(x => Math.abs(Number(x.variance_kg || 0)) >= 0.01).length}</b><small>Recent stock-check variances</small></div></div></section>}
     </>}
 
-    {!manager && <>
+    {!manager && !owner && <>
       <div className="section-title-row"><div><h2>{attendant ? 'My shift shortcuts' : 'Operations shortcuts'}</h2><p>{attendant ? 'Start with attendance, then record meter readings and collections for your assigned station.' : 'Open a module to manage the records permitted for your role.'}</p></div></div>
       <div className="shortcut-grid">
         {!owner && <Link to="/attendance" className="shortcut-card"><Clock3/><span><b>My attendance</b><small>Clock in or out and review your own shift records.</small></span><ArrowUpRight/></Link>}

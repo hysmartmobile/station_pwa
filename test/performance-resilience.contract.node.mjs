@@ -16,7 +16,7 @@ test('API requests have bounded timeouts and retry only safe GET requests', () =
 
 test('service worker does not download all lazy chunks during installation', () => {
   const sw = read('../public/sw.js');
-  assert.match(sw, /CACHE_VERSION\s*=\s*'v2\.47\.4'/);
+  assert.match(sw, /CACHE_VERSION\s*=\s*'v2\.47\.10'/);
   assert.match(sw, /cache only the small app shell during installation/i);
   const install = sw.slice(sw.indexOf("self.addEventListener('install'"), sw.indexOf("self.addEventListener('activate'"));
   assert.doesNotMatch(install, /await cacheGeneratedAssets\(cache\)/);
